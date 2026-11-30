@@ -6,7 +6,16 @@ import sqlite3
 from flask import Blueprint, jsonify, request
 from werkzeug.security import generate_password_hash
 
-from admin.config import SQLITE_TABLE_RE, admin_required, fix_db_perms, get_db_path
+from admin.config import (
+    ROOT_DIR,
+    SQLITE_TABLE_RE,
+    admin_required,
+    daemon_headers,
+    fix_db_perms,
+    get_backend_url,
+    get_db_path,
+)
+from frontend.quotas import delete_user_cascade, get_resource_summary, update_quotas
 
 sqlite_bp = Blueprint("admin_sqlite", __name__)
 
@@ -111,13 +120,24 @@ def admin_delete_user(user_id):
     db_path = get_db_path()
     if not os.path.exists(db_path):
         return jsonify({"error": "Database not found"}), 404
-    conn = sqlite3.connect(db_path, timeout=10)
+    res = delete_user_cascade(db_path, ROOT_DIR, user_id, get_backend_url(), daemon_headers())
+    if not res.get("deleted"):
+        return jsonify({"error": "User not found"}), 404
+    return jsonify({"status": "deleted", **res})
+
+
+@sqlite_bp.route("/api/admin/quotas", methods=["GET"])
+@admin_required
+def admin_get_quotas():
+    return jsonify(get_resource_summary(get_db_path(), ROOT_DIR))
+
+
+@sqlite_bp.route("/api/admin/quotas", methods=["PUT"])
+@admin_required
+def admin_update_quotas():
+    data = request.get_json(silent=True) or {}
     try:
-        c = conn.cursor()
-        c.execute("DELETE FROM users WHERE id = ?", (user_id,))
-        conn.commit()
-        if c.rowcount == 0:
-            return jsonify({"error": "User not found"}), 404
-        return jsonify({"status": "deleted"})
-    finally:
-        conn.close()
+        updated = update_quotas(get_db_path(), data)
+        return jsonify({"status": "updated", "quotas": updated})
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400

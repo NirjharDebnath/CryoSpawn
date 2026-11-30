@@ -84,6 +84,7 @@ class FrontendAuthTestCase(unittest.TestCase):
     def test_08_authenticated_session_me(self):
         client = app.test_client()
         client.post('/api/auth/login', json={'username': 'alice', 'password': 'newpassword123'})
+        client.post('/api/projects', json={'name': 'default'})
         res = client.get('/api/auth/me')
         self.assertEqual(res.status_code, 200)
         self.assertEqual(res.json.get('username'), 'alice')
@@ -122,6 +123,7 @@ class FrontendAuthTestCase(unittest.TestCase):
 
         client = app.test_client()
         client.post('/api/auth/login', json={'username': 'alice', 'password': 'newpassword123'})
+        client.post('/api/projects', json={'name': 'default'})
         me_res = client.get('/api/auth/me')
         alice_id = str(me_res.json['user_id'])
 
@@ -167,6 +169,7 @@ class FrontendAuthTestCase(unittest.TestCase):
     def test_12_empty_project_persistence_and_validation(self):
         client = app.test_client()
         client.post('/api/auth/login', json={'username': 'alice', 'password': 'newpassword123'})
+        client.post('/api/projects', json={'name': 'default'})
 
         # Invalid project names rejected
         for bad_name in ['', '   ', '../escape', 'bad/name', 'bad\\name', 'a' * 65]:
@@ -277,6 +280,7 @@ class FrontendAuthTestCase(unittest.TestCase):
     def test_14_authenticated_ui_pages_and_assets(self):
         client = app.test_client()
         client.post('/api/auth/login', json={'username': 'alice', 'password': 'newpassword123'})
+        client.post('/api/projects', json={'name': 'default'})
 
         for route in ['/dashboard', '/projects/nordic-alpha', '/volumes', '/networks', '/settings']:
             with client.get(route) as res:
@@ -306,6 +310,7 @@ class FrontendAuthTestCase(unittest.TestCase):
 
         client = app.test_client()
         client.post('/api/auth/login', json={'username': 'alice', 'password': 'newpassword123'})
+        client.post('/api/projects', json={'name': 'default'})
         alice_id = client.get('/api/auth/me').json['user_id']
 
         res_auth_idx = client.get('/index.html', follow_redirects=False)
@@ -340,7 +345,7 @@ class FrontendAuthTestCase(unittest.TestCase):
             self.assertEqual(forwarded['project'], 'nordic alpha')
 
         # Persisted 'default' cannot be deleted if a VM has whitespace project_name mapped to 'default'
-        self.assertEqual(client.post('/api/projects', json={'name': 'default'}).status_code, 201)
+        self.assertIn(client.post('/api/projects', json={'name': 'default'}).status_code, (201, 409))
         conn = sqlite3.connect(test_db)
         c = conn.cursor()
         c.execute(
@@ -357,6 +362,7 @@ class FrontendAuthTestCase(unittest.TestCase):
 
         client = app.test_client()
         client.post('/api/auth/login', json={'username': 'alice', 'password': 'newpassword123'})
+        client.post('/api/projects', json={'name': 'default'})
 
         with patch('frontend.app.requests.request') as mock_req:
             mock_resp = MagicMock()
@@ -397,6 +403,7 @@ class FrontendAuthTestCase(unittest.TestCase):
 
         client = app.test_client()
         client.post('/api/auth/login', json={'username': 'alice', 'password': 'newpassword123'})
+        client.post('/api/projects', json={'name': 'default'})
 
         for path in ['/dashboard/', '/volumes/', '/networks/', '/settings/']:
             with client.get(path) as res:
@@ -454,6 +461,7 @@ class FrontendAuthTestCase(unittest.TestCase):
 
         client = app.test_client()
         client.post('/api/auth/login', json={'username': 'alice', 'password': 'newpassword123'})
+        client.post('/api/projects', json={'name': 'default'})
 
         # Malicious / invalid VM UUIDs blocked
         self.assertEqual(client.get('/console/vm-bad;id').status_code, 400)
@@ -493,6 +501,42 @@ class FrontendAuthTestCase(unittest.TestCase):
             self.assertEqual(cfg.json.get('public_domain'), 'zibai.space')
         finally:
             os.environ.pop('CRYOSPAWN_PUBLIC_DOMAIN', None)
+
+        # Project-first enforcement: dashboard omits #spawn-form and POST /api/vms rejects missing projects
+        with client.get('/dashboard') as dash:
+            self.assertEqual(dash.status_code, 200)
+            self.assertNotIn('id="spawn-form"', dash.get_data(as_text=True))
+
+        with patch('frontend.app.requests.request') as mock_req:
+            missing_proj_spawn = client.post('/api/vms', json={'name': 'vm-orphan', 'project': 'nonexistent-proj'})
+            self.assertEqual(missing_proj_spawn.status_code, 400)
+            self.assertIn('does not exist', missing_proj_spawn.json.get('error', ''))
+            self.assertFalse(mock_req.called)
+
+    def test_20_resource_summary_quotas_and_self_delete_account(self):
+        from frontend.quotas import update_quotas
+        client = app.test_client()
+        client.post('/api/auth/register', json={'username': 'quotatester', 'password': 'pw123456'})
+        client.post('/api/projects', json={'name': 'qproj'})
+
+        sum_res = client.get('/api/resources/summary')
+        self.assertEqual(sum_res.status_code, 200)
+        self.assertIn('quotas', sum_res.json)
+        self.assertIn('available', sum_res.json)
+
+        update_quotas(test_db, {'max_vm_rootfs_gb': 5, 'volumes_hard_limit_gb': 4})
+        vm_over = client.post('/api/vms', json={'name': 'bigvm', 'project': 'qproj', 'rootfs_gb': 10})
+        self.assertEqual(vm_over.status_code, 403)
+
+        vol_over = client.post('/api/volumes', json={'name': 'bigvol', 'size_gb': 10})
+        self.assertEqual(vol_over.status_code, 403)
+
+        bad_del = client.post('/api/auth/delete-account', json={'password': 'wrong'})
+        self.assertEqual(bad_del.status_code, 401)
+
+        ok_del = client.post('/api/auth/delete-account', json={'password': 'pw123456'})
+        self.assertEqual(ok_del.status_code, 200)
+        self.assertEqual(client.get('/api/auth/me').status_code, 401)
 
 if __name__ == '__main__':
     unittest.main()

@@ -125,13 +125,20 @@
                             ? `<span class="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">ACTIVE</span>`
                             : `<span class="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-600 border border-slate-200">Standby</span>`}
                     </td>
-                    <td class="px-5 py-3 text-right space-x-1">
-                        ${!img.active ? `<button onclick="selectAndRestart('${esc(img.name)}', false)" class="px-2.5 py-1 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 font-semibold">Set Active</button>` : ''}
-                        <button onclick="selectAndRestart('${esc(img.name)}', true)" class="px-2.5 py-1 rounded bg-emerald-600 text-white font-semibold">Use &amp; Restart Daemon</button>
-                        <button onclick="fixDns('${esc(img.name)}')" class="px-2.5 py-1 rounded bg-sky-50 text-[#0b4f7c] border border-sky-200 font-semibold">Fix DNS</button>
-                        <button onclick="resizeImg('${esc(img.name)}')" class="px-2.5 py-1 rounded bg-slate-100 text-slate-800 border border-slate-200 font-semibold">Resize</button>
-                        <button onclick="openAdminTerm('/ws/admin/rootfs-shell?image=${encodeURIComponent(img.name)}', 'Chroot: ${esc(img.name)}')" class="px-2.5 py-1 rounded bg-[#0b4f7c] text-white font-semibold">&gt;_ Chroot</button>
-                        ${!img.active ? `<button onclick="deleteImg('${esc(img.name)}')" class="px-2.5 py-1 rounded bg-rose-50 text-rose-700 border border-rose-200 font-semibold">Delete</button>` : ''}
+                    <td class="px-5 py-3 text-right">
+                        <div class="cryo-action-group">
+                            <button onclick="openAdminTerm('/ws/admin/rootfs-shell?image=${encodeURIComponent(img.name)}', 'Chroot: ${esc(img.name)}')" class="cryo-btn-sapphire"><span>&gt;_</span><span>Chroot</span></button>
+                            <button onclick="selectAndRestart('${esc(img.name)}', true)" class="cryo-btn-crystal">Use &amp; Restart</button>
+                            <details class="cryo-dropdown">
+                                <summary class="cryo-btn-crystal" aria-label="More RootFS actions">⋯</summary>
+                                <div class="cryo-menu">
+                                    ${!img.active ? `<button type="button" onclick="selectAndRestart('${esc(img.name)}', false)" class="cryo-menu-item">Set Active Only</button>` : ''}
+                                    <button type="button" onclick="fixDns('${esc(img.name)}')" class="cryo-menu-item">Fix DNS (1.1.1.1)</button>
+                                    <button type="button" onclick="resizeImg('${esc(img.name)}')" class="cryo-menu-item">Resize Image</button>
+                                    ${!img.active ? `<div class="cryo-menu-divider"></div><button type="button" onclick="deleteImg('${esc(img.name)}')" class="cryo-menu-item cryo-menu-danger">Delete Image</button>` : ''}
+                                </div>
+                            </details>
+                        </div>
                     </td>
                 </tr>
             `).join('');

@@ -33,6 +33,33 @@ from frontend.ws_console import bridge_websocket_to_pty, build_ws_accept
 daemon_bp = Blueprint("admin_daemon", __name__)
 
 
+DAEMON_LOG_MAX_BYTES = 10 * 1024 * 1024  # 10 MB hard cap
+DAEMON_LOG_KEEP_BYTES = 8 * 1024 * 1024  # Keep newest 8 MB on trim
+
+
+def trim_log_file(path: str, max_bytes: int = DAEMON_LOG_MAX_BYTES, keep_bytes: int = DAEMON_LOG_KEEP_BYTES) -> bool:
+    """Keep log file bounded to max_bytes by dropping oldest lines (FIFO queue)."""
+    if not os.path.isfile(path):
+        return False
+    try:
+        size = os.path.getsize(path)
+        if size <= max_bytes:
+            return False
+        keep = min(keep_bytes, max_bytes)
+        with open(path, "r+b") as f:
+            f.seek(max(0, size - keep))
+            tail = f.read()
+            nl = tail.find(b"\n")
+            if nl != -1 and nl + 1 < len(tail):
+                tail = tail[nl + 1 :]
+            f.seek(0)
+            f.write(tail)
+            f.truncate()
+        return True
+    except OSError:
+        return False
+
+
 def find_daemon_pid():
     if os.path.exists(DAEMON_PID_PATH):
         try:
@@ -91,6 +118,7 @@ def daemon_start():
     rootfs_path = get_active_rootfs_path()
     kernel_path = get_kernel_path()
     os.makedirs(LOG_DIR, exist_ok=True)
+    trim_log_file(DAEMON_LOG_PATH)
     log_file = open(DAEMON_LOG_PATH, "ab")
     env = os.environ.copy()
     env["CRYOSPAWN_BASE_PATH"] = ROOT_DIR
@@ -166,6 +194,7 @@ def daemon_logs():
     lines = min(max(int(request.args.get("lines", 120)), 10), 1000)
     if not os.path.exists(DAEMON_LOG_PATH):
         return jsonify({"logs": "(No daemon log file yet at logs/cryospawn.log)"})
+    trim_log_file(DAEMON_LOG_PATH)
     with open(DAEMON_LOG_PATH, "r", encoding="utf-8", errors="replace") as f:
         content = f.readlines()[-lines:]
     return jsonify({"logs": "".join(content)})
@@ -240,6 +269,154 @@ def emergency_hibernate_all():
             except requests.exceptions.RequestException:
                 results.append({"uuid": uuid, "ok": False})
     return jsonify({"hibernated": results})
+
+
+@daemon_bp.route("/api/admin/emergency/delete-all-vms", methods=["POST"])
+@admin_required
+def emergency_delete_all_vms():
+    try:
+        r = requests.get(f"{get_backend_url()}/api/vms?all=true", headers=daemon_headers(), timeout=5)
+        if r.status_code != 200:
+            return jsonify({"error": "Daemon returned non-200"}), 502
+        vms = r.json()
+    except requests.exceptions.RequestException as e:
+        return jsonify({"error": f"Daemon unavailable: {e}"}), 502
+
+    results = []
+    for vm in vms:
+        uuid = vm.get("uuid")
+        if not uuid:
+            continue
+        try:
+            dr = requests.delete(
+                f"{get_backend_url()}/api/vms/{uuid}?all=true",
+                headers=daemon_headers(),
+                timeout=15,
+            )
+            results.append({"uuid": uuid, "ok": dr.status_code in (200, 404)})
+        except requests.exceptions.RequestException:
+            results.append({"uuid": uuid, "ok": False})
+    return jsonify({"deleted": results})
+
+
+_PREV_CPU = {}
+_PREV_NET = {}
+
+
+def _read_proc_cpu_and_rss(pid: int):
+    cpu_ticks = 0
+    rss_mb = 0.0
+    try:
+        with open(f"/proc/{pid}/stat", "r", encoding="utf-8") as f:
+            parts = f.read().rsplit(")", 1)[-1].split()
+            # fields after comm+state: utime is index 11, stime is index 12 (0-based after state=0)
+            cpu_ticks = int(parts[11]) + int(parts[12])
+        with open(f"/proc/{pid}/status", "r", encoding="utf-8") as f:
+            for line in f:
+                if line.startswith("VmRSS:"):
+                    rss_mb = round(int(line.split()[1]) / 1024, 1)
+                    break
+    except (OSError, IndexError, ValueError):
+        return None, 0.0
+    return cpu_ticks, rss_mb
+
+
+def _read_tap_bytes(tap_name: str):
+    if not tap_name:
+        return 0, 0
+    base = f"/sys/class/net/{tap_name}/statistics"
+    try:
+        with open(f"{base}/rx_bytes", "r", encoding="utf-8") as f:
+            rx = int(f.read().strip())
+        with open(f"{base}/tx_bytes", "r", encoding="utf-8") as f:
+            tx = int(f.read().strip())
+        return rx, tx
+    except OSError:
+        return 0, 0
+
+
+@daemon_bp.route("/api/admin/vms/metrics", methods=["GET"])
+@admin_required
+def vms_live_metrics():
+    """On-demand per-VM PID CPU/RAM, TAP RX/TX, and sparse disk usage."""
+    try:
+        r = requests.get(f"{get_backend_url()}/api/vms?all=true", headers=daemon_headers(), timeout=5)
+        if r.status_code != 200:
+            return jsonify({"error": "Daemon unavailable"}), 502
+        vms = r.json()
+    except requests.exceptions.RequestException as e:
+        return jsonify({"error": f"Daemon unavailable: {e}"}), 502
+
+    pid_map = {}
+    db_path = get_db_path()
+    if os.path.exists(db_path):
+        conn = sqlite3.connect(db_path, timeout=10)
+        try:
+            c = conn.cursor()
+            c.execute("SELECT uuid, pid FROM vms")
+            for u, p in c.fetchall():
+                if u:
+                    pid_map[u] = int(p or 0)
+        except sqlite3.Error:
+            pass
+        finally:
+            conn.close()
+
+    now = time.monotonic()
+    clk_tck = os.sysconf("SC_CLK_TCK") or 100
+    metrics = {}
+
+    for vm in vms:
+        uuid = vm.get("uuid", "")
+        hex_id = uuid[3:] if uuid.startswith("vm-") else uuid
+        pid = pid_map.get(uuid, 0)
+        tap = vm.get("tap_name", "")
+
+        cpu_pct = 0.0
+        rss_mb = 0.0
+        if pid > 0 and vm.get("status") == "running":
+            ticks, rss_mb = _read_proc_cpu_and_rss(pid)
+            if ticks is not None:
+                prev = _PREV_CPU.get(uuid)
+                if prev is not None:
+                    dt = max(0.1, now - prev[0])
+                    cpu_pct = round(max(0.0, ((ticks - prev[1]) / clk_tck) / dt * 100.0), 1)
+                _PREV_CPU[uuid] = (now, ticks)
+
+        rx_bytes, tx_bytes = _read_tap_bytes(tap)
+        rx_kbps, tx_kbps = 0.0, 0.0
+        prev_net = _PREV_NET.get(uuid)
+        if prev_net is not None and (rx_bytes >= prev_net[1] and tx_bytes >= prev_net[2]):
+            dt = max(0.1, now - prev_net[0])
+            rx_kbps = round((rx_bytes - prev_net[1]) / 1024.0 / dt, 2)
+            tx_kbps = round((tx_bytes - prev_net[2]) / 1024.0 / dt, 2)
+        _PREV_NET[uuid] = (now, rx_bytes, tx_bytes)
+
+        disk_actual_mb = 0.0
+        disk_alloc_mb = float((vm.get("rootfs_gb") or 3) * 1024)
+        rootfs_file = os.path.join(ROOT_DIR, "instances", f"cryo-{hex_id}_rootfs.ext4")
+        if os.path.isfile(rootfs_file):
+            try:
+                st = os.stat(rootfs_file)
+                disk_actual_mb = round((st.st_blocks * 512) / (1024 * 1024), 1)
+                disk_alloc_mb = round(st.st_size / (1024 * 1024), 1)
+            except OSError:
+                pass
+
+        metrics[uuid] = {
+            "pid": pid,
+            "cpu_pct": cpu_pct,
+            "ram_rss_mb": rss_mb,
+            "ram_alloc_mb": vm.get("mem_mib", 512),
+            "rx_kbps": rx_kbps,
+            "tx_kbps": tx_kbps,
+            "rx_total_mb": round(rx_bytes / (1024 * 1024), 2),
+            "tx_total_mb": round(tx_bytes / (1024 * 1024), 2),
+            "disk_actual_mb": disk_actual_mb,
+            "disk_alloc_mb": disk_alloc_mb,
+        }
+
+    return jsonify({"metrics": metrics, "timestamp": time.time()})
 
 
 @daemon_bp.route("/api/admin/emergency/cleanup-orphans", methods=["POST"])

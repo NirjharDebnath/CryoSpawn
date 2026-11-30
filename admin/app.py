@@ -77,6 +77,7 @@ def admin_me():
     return jsonify({
         "username": session.get("admin_username", "hostadmin"),
         "is_root": os.geteuid() == 0,
+        "public_domain": os.environ.get("CRYOSPAWN_PUBLIC_DOMAIN", "zibai.space").strip().lstrip("."),
     })
 
 

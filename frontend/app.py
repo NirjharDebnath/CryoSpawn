@@ -10,8 +10,22 @@ import socket
 
 try:
     from frontend.ws_console import build_ws_accept, bridge_websocket_to_pty
+    from frontend.quotas import (
+        check_vm_quota,
+        check_volume_quota,
+        delete_user_cascade,
+        get_resource_summary,
+    )
 except ImportError:
     from ws_console import build_ws_accept, bridge_websocket_to_pty
+    from quotas import (
+        check_vm_quota,
+        check_volume_quota,
+        delete_user_cascade,
+        get_resource_summary,
+    )
+
+ROOT_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 
 app = Flask(__name__, static_folder='../internal/ui')
 app.secret_key = os.environ.get('CRYOSPAWN_SECRET_KEY') or secrets.token_hex(32)
@@ -184,6 +198,44 @@ def get_public_config():
     return jsonify({
         "public_domain": os.environ.get('CRYOSPAWN_PUBLIC_DOMAIN', PUBLIC_DOMAIN).strip().lstrip('.'),
     })
+
+
+@app.route('/api/resources/summary', methods=['GET'])
+def resource_summary():
+    if 'user_id' not in session:
+        return jsonify({"error": "Unauthorized"}), 401
+    return jsonify(get_resource_summary(get_db_path(), ROOT_DIR, user_id=session['user_id']))
+
+
+@app.route('/api/auth/delete-account', methods=['POST'])
+def delete_own_account():
+    if 'user_id' not in session:
+        return jsonify({"error": "Unauthorized"}), 401
+    raw_data = request.get_json(silent=True)
+    data = raw_data if isinstance(raw_data, dict) else {}
+    password = data.get('password', '') if isinstance(data.get('password'), str) else ''
+    if not password:
+        return jsonify({"error": "Password confirmation is required"}), 400
+
+    db_path = get_db_path()
+    conn = sqlite3.connect(db_path, timeout=10)
+    try:
+        c = conn.cursor()
+        c.execute("SELECT password_hash FROM users WHERE id = ?", (session['user_id'],))
+        row = c.fetchone()
+    finally:
+        conn.close()
+
+    if not row or not check_password_hash(row[0], password):
+        return jsonify({"error": "Incorrect password"}), 401
+
+    admin_headers = {'X-User-ID': '1', 'X-Role': 'admin'}
+    if INTERNAL_SECRET:
+        admin_headers['X-Internal-Secret'] = INTERNAL_SECRET
+
+    res = delete_user_cascade(db_path, ROOT_DIR, session['user_id'], BACKEND_URL, admin_headers)
+    session.clear()
+    return jsonify({"status": "account_deleted", **res}), 200
 
 # --- PROJECT ROUTES (Multi-tenant scoped by session['user_id']) ---
 def _get_user_projects_map(conn, user_id):
@@ -511,23 +563,58 @@ def proxy_api(path):
         return jsonify({"error": "Unauthorized API access"}), 401
 
     raw_body = request.get_data()
-    if request.method == 'POST' and path.rstrip('/') == 'vms' and raw_body:
-        payload = request.get_json(force=True, silent=True)
-        if isinstance(payload, dict) and 'project' in payload:
-            raw_proj = payload['project']
-            if raw_proj is None:
-                payload['project'] = 'default'
-                raw_body = json.dumps(payload).encode('utf-8')
-            else:
-                if not isinstance(raw_proj, str):
-                    return jsonify({"error": "Invalid project name."}), 400
-                stripped_proj = raw_proj.strip()
-                if stripped_proj and not is_valid_project_name(stripped_proj):
-                    return jsonify({
-                        "error": "Invalid project name. Use 1-64 characters: letters, numbers, spaces, '.', '_', or '-'."
-                    }), 400
-                payload['project'] = stripped_proj or 'default'
-                raw_body = json.dumps(payload).encode('utf-8')
+    if request.method == 'POST' and path.rstrip('/') == 'vms':
+        payload = request.get_json(force=True, silent=True) if raw_body else {}
+        if not isinstance(payload, dict):
+            return jsonify({"error": "Invalid JSON payload."}), 400
+        raw_proj = payload.get('project')
+        if raw_proj is None:
+            target_proj = 'default'
+        else:
+            if not isinstance(raw_proj, str):
+                return jsonify({"error": "Invalid project name."}), 400
+            stripped_proj = raw_proj.strip()
+            if stripped_proj and not is_valid_project_name(stripped_proj):
+                return jsonify({
+                    "error": "Invalid project name. Use 1-64 characters: letters, numbers, spaces, '.', '_', or '-'."
+                }), 400
+            target_proj = stripped_proj or 'default'
+
+        conn = sqlite3.connect(get_db_path(), timeout=10)
+        try:
+            c = conn.cursor()
+            if not table_exists(conn, 'projects'):
+                return jsonify({"error": f"Project '{target_proj}' does not exist. Create the project first before deploying a MicroVM."}), 400
+            c.execute(
+                "SELECT 1 FROM projects WHERE owner_id = ? AND name = ?",
+                (session['user_id'], target_proj)
+            )
+            if c.fetchone() is None:
+                return jsonify({"error": f"Project '{target_proj}' does not exist. Create the project first before deploying a MicroVM."}), 400
+        finally:
+            conn.close()
+
+        payload['project'] = target_proj
+        raw_body = json.dumps(payload).encode('utf-8')
+
+        try:
+            req_rootfs_gb = max(3, int(payload.get('rootfs_gb', 3)))
+        except (TypeError, ValueError):
+            req_rootfs_gb = 3
+        ok, err_msg = check_vm_quota(get_db_path(), ROOT_DIR, session['user_id'], req_rootfs_gb)
+        if not ok:
+            return jsonify({"error": err_msg}), 403
+
+    if request.method == 'POST' and path.rstrip('/') == 'volumes' and raw_body:
+        vol_payload = request.get_json(force=True, silent=True)
+        if isinstance(vol_payload, dict) and 'size_gb' in vol_payload:
+            try:
+                req_vol_gb = int(vol_payload['size_gb'])
+            except (TypeError, ValueError):
+                req_vol_gb = 1
+            ok, err_msg = check_volume_quota(get_db_path(), ROOT_DIR, req_vol_gb)
+            if not ok:
+                return jsonify({"error": err_msg}), 403
         
     url = f"{BACKEND_URL}/api/{path}"
     if request.query_string:

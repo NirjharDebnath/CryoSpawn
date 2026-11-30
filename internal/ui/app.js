@@ -417,59 +417,78 @@ function renderTable(vms) {
         const safeJsLanIp = escapeJsString(vm.host_lan_ip || '');
         const safeHostPort = parseInt(vm.host_port, 10) || 0;
         const consoleBtn = vm.ssh_exposed ? `
-            <button onclick="openConsole('${safeJsUuid}', '${safeJsName}')" class="text-xs font-semibold text-sky-900 bg-sky-100 hover:bg-sky-200 px-3 py-1.5 rounded-lg transition-colors border border-sky-300">
-                &gt;_ Console
+            <button onclick="openConsole('${safeJsUuid}', '${safeJsName}')" class="cryo-btn-sapphire">
+                <span>&gt;_</span><span>Console</span>
             </button>
         ` : '';
 
         if (vm.status === 'running') {
-            statusBadge = `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500 mr-1.5"></span>Running</span>`;
+            statusBadge = `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50/90 text-emerald-700 border border-emerald-200"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500 mr-1.5"></span>Running</span>`;
 
-            actionButtons = consoleBtn;
+            const menuItems = [];
             if (vm.ssh_exposed) {
-                actionButtons += `
-                    <button onclick="copySSH(this, '${safeJsUuid}', ${safeHostPort}, '${safeJsLanIp}')" class="text-xs font-semibold text-blue-600 bg-blue-50 hover:bg-blue-100 px-3 py-1.5 rounded-lg transition-colors border border-blue-200">
-                        <svg class="w-3 h-3 mr-1 inline" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg>
-                        SSH
-                    </button>
-                `;
+                menuItems.push(`<button type="button" onclick="copySSH(this, '${safeJsUuid}', ${safeHostPort}, '${safeJsLanIp}')" class="cryo-menu-item">Copy SSH Command</button>`);
             }
-            actionButtons += `
-                <button onclick="hibernateVM('${safeJsUuid}')" class="text-xs font-semibold text-amber-700 bg-amber-50 hover:bg-amber-100 px-3 py-1.5 rounded-lg transition-colors border border-amber-200">
-                    Hibernate
-                </button>
-                <button onclick="restartVM('${safeJsUuid}')" class="text-xs font-semibold text-[#1e3a52] bg-white/80 hover:bg-sky-50 px-3 py-1.5 rounded-lg transition-colors border border-sky-200">
-                    Restart
-                </button>
+            menuItems.push(`<button type="button" onclick="hibernateVM('${safeJsUuid}')" class="cryo-menu-item">Hibernate VM</button>`);
+            menuItems.push(`<button type="button" onclick="restartVM('${safeJsUuid}')" class="cryo-menu-item">Restart VM</button>`);
+            menuItems.push(`<div class="cryo-menu-divider"></div>`);
+            menuItems.push(`<button type="button" onclick="deleteVM('${safeJsUuid}')" class="cryo-menu-item cryo-menu-danger">Delete VM</button>`);
+
+            actionButtons = `
+                <div class="cryo-action-group">
+                    ${consoleBtn || `<button type="button" onclick="hibernateVM('${safeJsUuid}')" class="cryo-btn-crystal">Hibernate</button>`}
+                    <details class="cryo-dropdown">
+                        <summary class="cryo-btn-crystal" aria-label="More VM actions">⋯</summary>
+                        <div class="cryo-menu">${menuItems.join('')}</div>
+                    </details>
+                </div>
             `;
         } else if (vm.status === 'hibernated') {
-            statusBadge = `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200"><span class="w-1.5 h-1.5 rounded-full bg-amber-500 mr-1.5"></span>Hibernated</span>`;
-            actionButtons = consoleBtn + `
-                <button onclick="wakeVM('${safeJsUuid}')" class="text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 px-3 py-1.5 rounded-lg transition-colors border border-emerald-200">
-                    Wake VM
-                </button>
+            statusBadge = `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50/90 text-amber-700 border border-amber-200"><span class="w-1.5 h-1.5 rounded-full bg-amber-500 mr-1.5"></span>Hibernated</span>`;
+            actionButtons = `
+                <div class="cryo-action-group">
+                    ${consoleBtn}
+                    <button type="button" onclick="wakeVM('${safeJsUuid}')" class="cryo-btn-crystal">Wake VM</button>
+                    <details class="cryo-dropdown">
+                        <summary class="cryo-btn-crystal" aria-label="More VM actions">⋯</summary>
+                        <div class="cryo-menu">
+                            <button type="button" onclick="deleteVM('${safeJsUuid}')" class="cryo-menu-item cryo-menu-danger">Delete VM</button>
+                        </div>
+                    </details>
+                </div>
             `;
         } else if (vm.status === 'stopped') {
             statusBadge = `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700 border border-slate-200"><span class="w-1.5 h-1.5 rounded-full bg-slate-500 mr-1.5"></span>Stopped</span>`;
-            actionButtons = consoleBtn + `
-                <button onclick="wakeVM('${safeJsUuid}')" class="text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 px-3 py-1.5 rounded-lg transition-colors border border-emerald-200">
-                    Start VM
-                </button>
+            actionButtons = `
+                <div class="cryo-action-group">
+                    ${consoleBtn}
+                    <button type="button" onclick="wakeVM('${safeJsUuid}')" class="cryo-btn-crystal">Start VM</button>
+                    <details class="cryo-dropdown">
+                        <summary class="cryo-btn-crystal" aria-label="More VM actions">⋯</summary>
+                        <div class="cryo-menu">
+                            <button type="button" onclick="deleteVM('${safeJsUuid}')" class="cryo-menu-item cryo-menu-danger">Delete VM</button>
+                        </div>
+                    </details>
+                </div>
             `;
         } else {
             statusBadge = `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-sky-50 text-[#0b4f7c] border border-sky-200 status-booting"><span class="w-1.5 h-1.5 rounded-full bg-[#0e6ba8] mr-1.5"></span>${escapeHtml(vm.status)}</span>`;
-            actionButtons = `<span class="text-xs text-[#486581] italic">Processing...</span>`;
+            actionButtons = `
+                <div class="cryo-action-group">
+                    <span class="text-xs text-[#486581] italic mr-1">Processing...</span>
+                    <button type="button" onclick="deleteVM('${safeJsUuid}')" class="cryo-btn-crystal text-rose-700">Delete</button>
+                </div>
+            `;
         }
 
         let domains = '';
         const pubDomain = getPublicDomain();
-        if (vm.http_exposed) {
-            if (pubDomain) {
-                domains += `<div class="mt-1"><a href="https://cryo-${escapeHtml(hex)}.${escapeHtml(pubDomain)}" target="_blank" class="text-emerald-700 hover:underline text-[10px] font-semibold">https://cryo-${escapeHtml(hex)}.${escapeHtml(pubDomain)}</a></div>`;
-            }
-            domains += `<div class="mt-0.5"><a href="http://cryo-${escapeHtml(hex)}.cryo" target="_blank" class="text-[#0b4f7c] hover:underline text-[10px] font-medium">http://cryo-${escapeHtml(hex)}.cryo</a></div>`;
+        if (vm.http_exposed && pubDomain) {
+            const url = `https://cryo-${escapeHtml(hex)}.${escapeHtml(pubDomain)}`;
+            domains += `<div class="mt-2"><a href="${url}" target="_blank" rel="noopener" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-[11px] font-semibold transition-colors"><span>🌐</span><span class="font-mono">${url}</span><span>↗</span></a></div>`;
         }
-        if (vm.https_exposed) domains += `<div class="mt-0.5"><a href="https://cryo-${escapeHtml(hex)}.cryo" target="_blank" class="text-emerald-700 hover:underline text-[10px] font-medium">https://cryo-${escapeHtml(hex)}.cryo</a></div>`;
+        // HTTPS (443) link disabled — Cloudflare Tunnel handles TLS termination
+        // if (vm.https_exposed) domains += `...`;
 
         let hostPortInfo = '';
         if (vm.ssh_exposed && safeHostPort > 0) {
@@ -479,20 +498,22 @@ function renderTable(vms) {
         const toggleUI = `
             <div class="mt-3 space-y-2">
                 <label class="flex items-center cursor-pointer">
-                    <input type="checkbox" class="sr-only peer" ${vm.ssh_exposed ? 'checked' : ''} onchange="updatePorts('${safeJsUuid}', this.checked, ${!!vm.http_exposed}, ${!!vm.https_exposed})">
+                    <input type="checkbox" class="sr-only peer" ${vm.ssh_exposed ? 'checked' : ''} onchange="updatePorts('${safeJsUuid}', this.checked, ${!!vm.http_exposed}, false)">
                     <div class="w-7 h-4 bg-sky-200/80 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-sky-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-[#0b4f7c] relative shrink-0"></div>
                     <span class="ml-2 text-[10px] font-semibold text-[#1e3a52] whitespace-nowrap">SSH (22)</span>
                 </label>
                 <label class="flex items-center cursor-pointer">
-                    <input type="checkbox" class="sr-only peer" ${vm.http_exposed ? 'checked' : ''} onchange="updatePorts('${safeJsUuid}', ${!!vm.ssh_exposed}, this.checked, ${!!vm.https_exposed})">
+                    <input type="checkbox" class="sr-only peer" ${vm.http_exposed ? 'checked' : ''} onchange="updatePorts('${safeJsUuid}', ${!!vm.ssh_exposed}, this.checked, false)">
                     <div class="w-7 h-4 bg-sky-200/80 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-sky-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-emerald-600 relative shrink-0"></div>
                     <span class="ml-2 text-[10px] font-semibold text-[#1e3a52] whitespace-nowrap">HTTP (80)</span>
                 </label>
+                <!-- HTTPS (443) toggle disabled — Cloudflare Tunnel terminates TLS
                 <label class="flex items-center cursor-pointer">
                     <input type="checkbox" class="sr-only peer" ${vm.https_exposed ? 'checked' : ''} onchange="updatePorts('${safeJsUuid}', ${!!vm.ssh_exposed}, ${!!vm.http_exposed}, this.checked)">
                     <div class="w-7 h-4 bg-sky-200/80 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-sky-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-emerald-600 relative shrink-0"></div>
                     <span class="ml-2 text-[10px] font-semibold text-[#1e3a52] whitespace-nowrap">HTTPS (443)</span>
                 </label>
+                -->
                 <label class="flex items-center cursor-pointer">
                     <input type="checkbox" class="sr-only peer" ${vm.allow_interproject_routing ? 'checked' : ''} onchange="updateRouting('${safeJsUuid}', this.checked)">
                     <div class="w-7 h-4 bg-sky-200/80 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-sky-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-indigo-600 relative shrink-0"></div>
@@ -507,6 +528,7 @@ function renderTable(vms) {
                 <div class="font-semibold text-[#0c2238]">${escapeHtml(vm.name || "VM " + vm.id)}</div>
                 <div class="text-[10px] text-[#486581] font-mono mt-0.5">${safeUuid}</div>
                 <div class="text-xs text-[#486581] mt-1"><span class="font-semibold text-[#1e3a52]">Project:</span> ${escapeHtml(normalizeProjectName(vm.project))}</div>
+                ${domains}
             </td>
             <td class="px-6 py-4 align-top">${statusBadge}</td>
             <td class="px-6 py-4 align-top font-mono text-xs text-[#1e3a52]">
@@ -518,15 +540,9 @@ function renderTable(vms) {
                 <div class="text-[10px] text-[#486581] mt-0.5">${parseInt(vm.rootfs_gb, 10) || 3} GB Disk</div>
                 ${hostPortInfo}
                 ${toggleUI}
-                ${domains}
             </td>
             <td class="px-6 py-4 align-top text-right">
-                <div class="flex flex-wrap items-center justify-end gap-1.5">
-                    ${actionButtons}
-                    <button onclick="deleteVM('${safeJsUuid}')" class="text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 px-3 py-1.5 rounded-lg transition-colors border border-rose-200">
-                        Delete
-                    </button>
-                </div>
+                ${actionButtons}
             </td>
         </tr>
         `;
@@ -1316,6 +1332,36 @@ if (needsLiveData) {
     }).catch(() => {});
     fetchData();
     setInterval(fetchData, 2000);
+    refreshResourceSummary();
+    setInterval(refreshResourceSummary, 5000);
+}
+
+function renderResourceSummary(summary) {
+    const bar = document.getElementById('resource-summary-bar');
+    if (!bar || !summary || !summary.quotas || !summary.usage || !summary.available) return;
+    const q = summary.quotas, u = summary.usage, a = summary.available;
+    const softTag = a.soft_limit_exceeded
+        ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-100 text-amber-800 border border-amber-200">Soft Limit Reached</span>`
+        : '';
+    bar.innerHTML = `
+        <div class="flex flex-wrap items-center gap-3">
+            <span class="font-bold text-[#0b4f7c]">Available Resources:</span>
+            <span>RootFS: <strong>${a.rootfs_remaining_gb} GB</strong> free (${u.total_rootfs_gb}/${q.rootfs_hard_limit_gb} GB hard, soft ${q.rootfs_soft_limit_gb} GB) ${softTag}</span>
+            <span>&bull; Volumes: <strong>${a.volumes_remaining_gb} GB</strong> free (${u.total_volumes_gb}/${q.volumes_hard_limit_gb} GB)</span>
+            <span>&bull; Your VMs: <strong>${u.user_vms}/${q.max_vms_per_user}</strong></span>
+        </div>
+        <div class="text-[11px] text-[#486581]">Host Disk Free: <strong>${u.host_disk_free_gb} GB</strong></div>
+    `;
+    bar.classList.remove('hidden');
+}
+
+async function refreshResourceSummary() {
+    const bar = document.getElementById('resource-summary-bar');
+    if (!bar) return;
+    try {
+        const res = await fetch('/api/resources/summary');
+        if (res.ok) renderResourceSummary(await res.json());
+    } catch (_) {}
 }
 
 const rootfsGb = document.getElementById('rootfs_gb');

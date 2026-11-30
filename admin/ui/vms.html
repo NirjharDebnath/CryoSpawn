@@ -20,9 +20,18 @@
         <div id="admin-mobile-nav" class="md:hidden flex gap-2 overflow-x-auto px-4 py-2 bg-sky-50/80 border-b border-sky-200"></div>
 
         <main class="max-w-6xl w-full mx-auto p-5 sm:p-8 space-y-6">
-            <div>
-                <h1 class="text-2xl font-bold text-[#0c2238]">Global MicroVM Fleet</h1>
-                <p class="text-xs text-[#486581] mt-0.5">Manage every tenant's MicroVMs (?all=true), port exposure, and web consoles.</p>
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                    <h1 class="text-2xl font-bold text-[#0c2238]">Global MicroVM Fleet</h1>
+                    <p class="text-xs text-[#486581] mt-0.5">Manage every tenant's MicroVMs (?all=true), port exposure, and web consoles.</p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <label class="flex items-center gap-2 text-xs font-semibold bg-white border border-sky-200 px-3 py-2 rounded-xl cursor-pointer shadow-sm">
+                        <input id="metrics-toggle" type="checkbox" onchange="toggleMetricsPolling(this.checked)" class="accent-[#0b4f7c]">
+                        <span>Live Telemetry &amp; Graphs</span>
+                    </label>
+                    <button onclick="deleteAllVMs()" class="text-xs font-semibold px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200">Delete All VMs</button>
+                </div>
             </div>
 
             <section class="bg-white rounded-2xl border border-sky-200 shadow-sm overflow-hidden">
@@ -73,6 +82,77 @@
     <script src="/shared.js"></script>
     <script>
         renderAdminShell('vms');
+        let adminPublicDomain = 'zibai.space';
+        api('/api/admin/me').then(r => r.json()).then(me => {
+            if (me && me.public_domain) adminPublicDomain = me.public_domain;
+        }).catch(() => {});
+        let metricsEnabled = false;
+        let metricsTimer = null;
+        let latestMetrics = {};
+        const metricHistory = {};
+        const expandedGraphs = new Set();
+
+        function sparklineSvg(values, color, maxVal = null) {
+            const w = 160, h = 38;
+            if (!values || values.length < 2) {
+                return `<svg width="${w}" height="${h}" class="bg-sky-50/50 rounded border border-sky-100"><line x1="0" y1="${h-4}" x2="${w}" y2="${h-4}" stroke="${color}" stroke-width="1.5" stroke-opacity="0.4"/></svg>`;
+            }
+            const peak = maxVal || Math.max(1, ...values);
+            const pts = values.map((v, idx) => {
+                const x = (idx / (values.length - 1)) * (w - 4) + 2;
+                const y = h - 4 - ((Math.min(v, peak) / peak) * (h - 8));
+                return `${x.toFixed(1)},${y.toFixed(1)}`;
+            }).join(' ');
+            return `<svg width="${w}" height="${h}" class="bg-sky-50/50 rounded border border-sky-100"><polyline fill="none" stroke="${color}" stroke-width="2" points="${pts}"/></svg>`;
+        }
+
+        function toggleVmGraph(uuid) {
+            if (expandedGraphs.has(uuid)) expandedGraphs.delete(uuid);
+            else {
+                expandedGraphs.add(uuid);
+                if (!metricsEnabled) {
+                    const cb = document.getElementById('metrics-toggle');
+                    if (cb) { cb.checked = true; toggleMetricsPolling(true); }
+                }
+            }
+            loadVMs();
+        }
+
+        function toggleMetricsPolling(on) {
+            metricsEnabled = !!on;
+            if (metricsTimer) { clearInterval(metricsTimer); metricsTimer = null; }
+            if (metricsEnabled) {
+                fetchMetrics();
+                metricsTimer = setInterval(fetchMetrics, 2000);
+            } else {
+                loadVMs();
+            }
+        }
+
+        async function fetchMetrics() {
+            if (!metricsEnabled) return;
+            try {
+                const r = await api('/api/admin/vms/metrics');
+                if (!r.ok) return;
+                const d = await r.json();
+                latestMetrics = d.metrics || {};
+                for (const [uuid, m] of Object.entries(latestMetrics)) {
+                    if (!metricHistory[uuid]) metricHistory[uuid] = { cpu: [], ram: [], net: [], disk: [] };
+                    const h = metricHistory[uuid];
+                    h.cpu.push(m.cpu_pct); if (h.cpu.length > 20) h.cpu.shift();
+                    h.ram.push(m.ram_rss_mb); if (h.ram.length > 20) h.ram.shift();
+                    h.net.push(m.rx_kbps + m.tx_kbps); if (h.net.length > 20) h.net.shift();
+                    h.disk.push(m.disk_actual_mb); if (h.disk.length > 20) h.disk.shift();
+                }
+                loadVMs();
+            } catch (_) {}
+        }
+
+        async function deleteAllVMs() {
+            if (!confirm('PERMANENTLY DELETE ALL MicroVMs across ALL users?')) return;
+            await api('/api/admin/emergency/delete-all-vms', { method: 'POST' });
+            loadVMs();
+        }
 
         async function loadVMs() {
             const r = await api('/api/admin/daemon-api/vms');
@@ -87,11 +167,48 @@
                 tbody.innerHTML = `<tr><td colspan="5" class="px-4 py-6 text-center text-[#486581] italic">No MicroVMs deployed across any user.</td></tr>`;
                 return;
             }
-            tbody.innerHTML = vms.map(vm => `
+            tbody.innerHTML = vms.map(vm => {
+                const m = latestMetrics[vm.uuid];
+                const h = metricHistory[vm.uuid] || { cpu: [], ram: [], net: [], disk: [] };
+                const showGraph = expandedGraphs.has(vm.uuid);
+                const graphRow = showGraph ? `
+                    <tr class="bg-sky-50/50">
+                        <td colspan="5" class="px-4 py-3">
+                            ${!metricsEnabled || !m
+                                ? `<div class="text-xs text-[#486581] italic">Collecting live PID/TAP/disk metrics...</div>`
+                                : `<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                                    <div class="bg-white border border-sky-200 rounded-xl p-2.5">
+                                        <div class="text-[11px] font-semibold text-[#1e3a52] mb-1">CPU (PID ${m.pid || '-'}): <span class="text-[#0b4f7c]">${m.cpu_pct}%</span></div>
+                                        ${sparklineSvg(h.cpu, '#0b4f7c', 100)}
+                                    </div>
+                                    <div class="bg-white border border-sky-200 rounded-xl p-2.5">
+                                        <div class="text-[11px] font-semibold text-[#1e3a52] mb-1">RAM RSS: <span class="text-emerald-700">${m.ram_rss_mb} / ${m.ram_alloc_mb} MB</span></div>
+                                        ${sparklineSvg(h.ram, '#059669', m.ram_alloc_mb || 512)}
+                                    </div>
+                                    <div class="bg-white border border-sky-200 rounded-xl p-2.5">
+                                        <div class="text-[11px] font-semibold text-[#1e3a52] mb-1">TAP Net: <span class="text-indigo-700">↓${m.rx_kbps} ↑${m.tx_kbps} KB/s</span></div>
+                                        ${sparklineSvg(h.net, '#4f46e5')}
+                                    </div>
+                                    <div class="bg-white border border-sky-200 rounded-xl p-2.5">
+                                        <div class="text-[11px] font-semibold text-[#1e3a52] mb-1">Sparse Disk: <span class="text-amber-700">${m.disk_actual_mb} / ${m.disk_alloc_mb} MB</span></div>
+                                        ${sparklineSvg(h.disk, '#d97706', m.disk_alloc_mb || 3072)}
+                                    </div>
+                                </div>`}
+                        </td>
+                    </tr>
+                ` : '';
+
+                const hex = (vm.uuid || '').startsWith('vm-') ? vm.uuid.slice(3) : (vm.uuid || '');
+                const httpPill = (vm.http_exposed && adminPublicDomain)
+                    ? `<div class="mt-1.5"><a href="https://cryo-${esc(hex)}.${esc(adminPublicDomain)}" target="_blank" rel="noopener" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-[10px] font-mono font-semibold"><span>🌐</span><span>https://cryo-${esc(hex)}.${esc(adminPublicDomain)}</span><span>↗</span></a></div>`
+                    : '';
+
+                return `
                 <tr class="hover:bg-sky-50/40">
                     <td class="px-4 py-3">
                         <div class="font-bold text-[#0c2238]">${esc(vm.name)} <span class="text-[10px] font-mono text-[#486581]">(${esc(vm.uuid)})</span></div>
                         <div class="text-[11px] text-[#486581]">Owner #${vm.owner_id} &bull; Project: ${esc(vm.project)}</div>
+                        ${httpPill}
                     </td>
                     <td class="px-4 py-3 font-semibold">${esc(vm.status)}</td>
                     <td class="px-4 py-3 font-mono">${esc(vm.ip)}</td>
@@ -99,16 +216,30 @@
                         <label><input type="checkbox" ${vm.ssh_exposed ? 'checked' : ''} onchange="togglePort('${esc(vm.uuid)}', this.checked, ${!!vm.http_exposed}, ${!!vm.https_exposed})"> SSH</label>
                         <label><input type="checkbox" ${vm.http_exposed ? 'checked' : ''} onchange="togglePort('${esc(vm.uuid)}', ${!!vm.ssh_exposed}, this.checked, ${!!vm.https_exposed})"> HTTP</label>
                     </td>
-                    <td class="px-4 py-3 text-right space-x-1">
-                        ${vm.ssh_exposed ? `<button onclick="openAdminTerm('/ws/admin/console/${encodeURIComponent(vm.uuid)}', '${esc(vm.name)} (${esc(vm.uuid)})')" class="px-2.5 py-1 rounded bg-sky-100 text-sky-900 font-semibold border border-sky-300">&gt;_ Console</button>` : ''}
-                        ${vm.status === 'running'
-                            ? `<button onclick="vmPost('${esc(vm.uuid)}', 'hibernate')" class="px-2.5 py-1 rounded bg-amber-50 text-amber-800 border border-amber-200 font-semibold">Hibernate</button>`
-                            : `<button onclick="vmPost('${esc(vm.uuid)}', 'wake')" class="px-2.5 py-1 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 font-semibold">Wake</button>`}
-                        <button onclick="vmPost('${esc(vm.uuid)}', 'restart')" class="px-2.5 py-1 rounded bg-slate-100 text-slate-800 border border-slate-200 font-semibold">Restart</button>
-                        <button onclick="vmDelete('${esc(vm.uuid)}')" class="px-2.5 py-1 rounded bg-rose-50 text-rose-700 border border-rose-200 font-semibold">Delete</button>
+                    <td class="px-4 py-3 text-right">
+                        <div class="cryo-action-group">
+                            <button type="button" onclick="toggleVmGraph('${esc(vm.uuid)}')" class="${showGraph ? 'cryo-btn-sapphire' : 'cryo-btn-crystal'}">Graphs</button>
+                            ${vm.ssh_exposed
+                                ? `<button onclick="openAdminTerm('/ws/admin/console/${encodeURIComponent(vm.uuid)}', '${esc(vm.name)} (${esc(vm.uuid)})')" class="cryo-btn-sapphire"><span>&gt;_</span><span>Console</span></button>`
+                                : (vm.status === 'running'
+                                    ? `<button onclick="vmPost('${esc(vm.uuid)}', 'hibernate')" class="cryo-btn-crystal">Hibernate</button>`
+                                    : `<button onclick="vmPost('${esc(vm.uuid)}', 'wake')" class="cryo-btn-crystal">Wake</button>`)}
+                            <details class="cryo-dropdown">
+                                <summary class="cryo-btn-crystal" aria-label="More VM actions">⋯</summary>
+                                <div class="cryo-menu">
+                                    ${vm.status === 'running'
+                                        ? `<button type="button" onclick="vmPost('${esc(vm.uuid)}', 'hibernate')" class="cryo-menu-item">Hibernate VM</button>`
+                                        : `<button type="button" onclick="vmPost('${esc(vm.uuid)}', 'wake')" class="cryo-menu-item">Wake VM</button>`}
+                                    <button type="button" onclick="vmPost('${esc(vm.uuid)}', 'restart')" class="cryo-menu-item">Restart VM</button>
+                                    <div class="cryo-menu-divider"></div>
+                                    <button type="button" onclick="vmDelete('${esc(vm.uuid)}')" class="cryo-menu-item cryo-menu-danger">Delete VM</button>
+                                </div>
+                            </details>
+                        </div>
                     </td>
                 </tr>
-            `).join('');
+                ${graphRow}`;
+            }).join('');
         }
 
         async function vmPost(uuid, act) {

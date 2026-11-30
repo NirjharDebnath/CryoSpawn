@@ -142,6 +142,77 @@ class AdminPanelTestCase(unittest.TestCase):
         # Delete cloned variant
         self.assertEqual(client.post("/api/admin/rootfs/delete", json={"name": "ubuntu-java.ext4"}).status_code, 200)
 
+    def test_07_quotas_metrics_delete_all_and_cascade_user_delete(self):
+        client = admin_app.app.test_client()
+        client.post("/api/admin/login", json={"username": "hostadmin", "password": "supersecret-host-pw"})
+
+        # Quotas GET / PUT validation
+        q_get = client.get("/api/admin/quotas")
+        self.assertEqual(q_get.status_code, 200)
+        self.assertIn("quotas", q_get.json)
+
+        q_bad = client.put("/api/admin/quotas", json={"rootfs_soft_limit_gb": 50, "rootfs_hard_limit_gb": 20})
+        self.assertEqual(q_bad.status_code, 400)
+
+        q_ok = client.put("/api/admin/quotas", json={"rootfs_soft_limit_gb": 10, "rootfs_hard_limit_gb": 25, "volumes_hard_limit_gb": 15})
+        self.assertEqual(q_ok.status_code, 200)
+        self.assertEqual(q_ok.json["quotas"]["rootfs_hard_limit_gb"], 25)
+
+        with patch("admin.daemon_routes.requests.get") as m_get, patch("admin.daemon_routes.requests.delete") as m_del:
+            r_vms = MagicMock()
+            r_vms.status_code = 200
+            r_vms.json.return_value = [{"uuid": "vm-aaa11111", "name": "v1", "status": "running", "tap_name": "cryo-aaa11111", "mem_mib": 512, "rootfs_gb": 3}]
+            m_get.return_value = r_vms
+
+            r_d = MagicMock()
+            r_d.status_code = 200
+            m_del.return_value = r_d
+
+            # Metrics endpoint
+            m_res = client.get("/api/admin/vms/metrics")
+            self.assertEqual(m_res.status_code, 200)
+            self.assertIn("vm-aaa11111", m_res.json["metrics"])
+
+            # Delete all VMs endpoint
+            da_res = client.post("/api/admin/emergency/delete-all-vms")
+            self.assertEqual(da_res.status_code, 200)
+            self.assertTrue(da_res.json["deleted"][0]["ok"])
+
+        # Cascade user delete
+        client.post("/api/admin/users", json={"username": "cascadetest", "password": "password123", "role": "user"})
+        conn = sqlite3.connect(test_db)
+        c = conn.cursor()
+        c.execute("SELECT id FROM users WHERE username='cascadetest'")
+        uid = c.fetchone()[0]
+        c.execute("CREATE TABLE IF NOT EXISTS projects (id INTEGER PRIMARY KEY AUTOINCREMENT, owner_id INTEGER NOT NULL, name TEXT NOT NULL)")
+        c.execute("INSERT INTO projects (owner_id, name) VALUES (?, 'p1')", (uid,))
+        conn.commit()
+        conn.close()
+
+        del_res = client.delete(f"/api/admin/users/{uid}")
+        self.assertEqual(del_res.status_code, 200)
+        conn = sqlite3.connect(test_db)
+        self.assertEqual(conn.execute("SELECT COUNT(*) FROM projects WHERE owner_id = ?", (uid,)).fetchone()[0], 0)
+        conn.close()
+
+    def test_08_log_trim_fifo_queue(self):
+        from admin.daemon_routes import trim_log_file
+        tmp_log = tempfile.mktemp(suffix=".log")
+        try:
+            with open(tmp_log, "wb") as f:
+                for i in range(100):
+                    f.write((f"line-{i:04d}-" + ("x" * 20) + "\n").encode("utf-8"))
+            trimmed = trim_log_file(tmp_log, max_bytes=1000, keep_bytes=500)
+            self.assertTrue(trimmed)
+            self.assertLessEqual(os.path.getsize(tmp_log), 500)
+            with open(tmp_log, "r", encoding="utf-8") as f:
+                text = f.read()
+            self.assertNotIn("line-0000-", text)
+            self.assertIn("line-0099-", text)
+        finally:
+            if os.path.exists(tmp_log):
+                os.remove(tmp_log)
+
 
 if __name__ == "__main__":
     unittest.main()

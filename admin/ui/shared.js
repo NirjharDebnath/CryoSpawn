@@ -24,6 +24,13 @@ async function adminLogout() {
 }
 
 function renderAdminShell(activeKey) {
+    if (!document.getElementById('cryo-admin-css')) {
+        const link = document.createElement('link');
+        link.id = 'cryo-admin-css';
+        link.rel = 'stylesheet';
+        link.href = '/admin.css';
+        document.head.appendChild(link);
+    }
     const navItems = [
         { key: 'overview', href: '/', icon: '⚡', label: 'Overview & Daemon' },
         { key: 'vms', href: '/vms', icon: '🖥️', label: 'Global MicroVMs' },

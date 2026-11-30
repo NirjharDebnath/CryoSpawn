@@ -14,6 +14,8 @@
 #include <random>
 #include <unordered_set>
 #include <chrono>
+#include <atomic>
+#include <condition_variable>
 
 #include "api.hpp"
 #include "network.hpp"
@@ -51,6 +53,10 @@ private:
     std::unordered_map<int, MicroVM> vms;
     std::unordered_map<pid_t, int> pid_to_slot;
     std::mutex mtx;
+    std::atomic<bool> stop_reaper_{false};
+    std::condition_variable reaper_cv_;
+    std::mutex reaper_cv_mtx_;
+    std::thread reaper_thread_;
 
     std::string generate_vol_id() {
         std::random_device rd;
@@ -253,8 +259,9 @@ public:
     }
 
     void start_reaper() {
-        std::thread([this]() {
-            while (true) {
+        stop_reaper_.store(false);
+        reaper_thread_ = std::thread([this]() {
+            while (!stop_reaper_.load()) {
                 std::vector<std::pair<MicroVM, std::vector<std::string>>> to_cleanup;
                 {
                     std::lock_guard<std::mutex> lock(mtx);
@@ -314,9 +321,24 @@ public:
                 for (const auto& item : to_cleanup) {
                     cleanup_vm_resources(item.first, item.second);
                 }
-                std::this_thread::sleep_for(std::chrono::seconds(1));
+
+                std::unique_lock<std::mutex> cv_lock(reaper_cv_mtx_);
+                reaper_cv_.wait_for(cv_lock, std::chrono::seconds(1), [this]() {
+                    return stop_reaper_.load();
+                });
             }
-        }).detach();
+        });
+    }
+
+    void stop_reaper_worker() {
+        {
+            std::lock_guard<std::mutex> cv_lock(reaper_cv_mtx_);
+            stop_reaper_.store(true);
+        }
+        reaper_cv_.notify_all();
+        if (reaper_thread_.joinable()) {
+            reaper_thread_.join();
+        }
     }
 
     VMManager(const std::string& db_path = config::get_db_path()) : db(db_path) {
@@ -326,6 +348,10 @@ public:
         std::filesystem::create_directories(config::BASE_PATH + "/volumes");
         reconcile_state(); 
         start_reaper();
+    }
+
+    ~VMManager() {
+        stop_reaper_worker();
     }
 
     // Provisions slot, IP, UUID, TAP, and saves metadata in SQLite
