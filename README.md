@@ -14,20 +14,21 @@ CryoSpawn is a multi-tenant **Firecracker KVM MicroVM platform** built with a C+
 ## 🧭 Architecture Overview
 
 ```mermaid
+
 flowchart LR
-    Internet[Browser / Clients] -->|HTTPS| CF[Cloudflare Edge + Tunnel]
-    CF -->|http://127.0.0.1:80| N[Nginx Reverse Proxy]
-    N -->|cryospawn.domain| FL[Flask Dashboard :8080]
-    N -->|cryo-hex.domain| S80[/tmp/cryo-hex_80.sock]
-    FL -->|ws/console| WS[PTY SSH Bridge]
-    WS --> S22[/tmp/cryo-hex_22.sock]
-    FL -->|"127.0.0.1:9090 + X-User-ID"| D[CryoSpawn C++ Daemon]
-    ADM[God-Mode Admin :9091] -->|controls & ?all=true| D
-    S80 --> G[Ghost Proxy]
+    Internet["Browser / Clients"] -->|HTTPS| CF["Cloudflare Edge + Tunnel"]
+    CF -->|"http://127.0.0.1:80"| N["Nginx Reverse Proxy"]
+    N -->|"cryospawn.domain"| FL["Flask Dashboard :8080"]
+    N -->|"cryo-hex.domain"| S80["/tmp/cryo-hex_80.sock"]
+    FL -->|"ws/console"| WS["PTY SSH Bridge"]
+    WS --> S22["/tmp/cryo-hex_22.sock"]
+    FL -->|"127.0.0.1:9090 + X-User-ID"| D["CryoSpawn C++ Daemon"]
+    ADM["God-Mode Admin :9091"] -->|"controls & ?all=true"| D
+    S80 --> G["Ghost Proxy"]
     S22 --> G
-    G -->|wakes if hibernated| D
-    D --> F[Firecracker MicroVMs]
-    D --> DB[(SQLite cryospawn.db)]
+    G -->|"wakes if hibernated"| D
+    D --> F["Firecracker MicroVMs"]
+    D --> DB[("SQLite cryospawn.db")]
     FL --> DB
     ADM --> DB
 ```
