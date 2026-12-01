@@ -60,22 +60,81 @@ def trim_log_file(path: str, max_bytes: int = DAEMON_LOG_MAX_BYTES, keep_bytes: 
         return False
 
 
-def find_daemon_pid():
+def _reap_zombies() -> None:
+    """Reap any exited child processes so they do not linger as zombies."""
+    while True:
+        try:
+            pid, _ = os.waitpid(-1, os.WNOHANG)
+            if pid <= 0:
+                break
+        except ChildProcessError:
+            break
+        except OSError:
+            break
+
+
+def _is_pid_alive_non_zombie(pid: int) -> bool:
+    if not pid or pid <= 0:
+        return False
+    _reap_zombies()
+    try:
+        os.kill(pid, 0)
+    except OSError:
+        return False
+    stat_path = f"/proc/{pid}/stat"
+    if os.path.exists(stat_path):
+        try:
+            with open(stat_path, "r", encoding="utf-8") as f:
+                after_comm = f.read().rsplit(")", 1)[-1].strip()
+            if after_comm and after_comm[0] in ("Z", "X"):
+                return False
+        except OSError:
+            return False
+    return True
+
+
+def _is_backend_port_open() -> bool:
+    try:
+        with socket.create_connection(("127.0.0.1", get_backend_port()), timeout=0.2):
+            return True
+    except OSError:
+        return False
+
+
+def _find_all_daemon_pids() -> list:
+    _reap_zombies()
+    pids = []
     if os.path.exists(DAEMON_PID_PATH):
         try:
             with open(DAEMON_PID_PATH, "r", encoding="utf-8") as f:
                 pid = int(f.read().strip())
-            if pid > 0:
-                os.kill(pid, 0)
-                return pid
+            if _is_pid_alive_non_zombie(pid):
+                pids.append(pid)
         except (ValueError, OSError):
             pass
     try:
         out = subprocess.check_output(["pgrep", "-x", "cryospawn"], text=True).strip()
-        if out:
-            return int(out.splitlines()[0])
+        for line in out.splitlines():
+            try:
+                p = int(line.strip())
+                if _is_pid_alive_non_zombie(p) and p not in pids:
+                    pids.append(p)
+            except ValueError:
+                pass
     except (subprocess.CalledProcessError, ValueError, FileNotFoundError):
         pass
+    return pids
+
+
+def find_daemon_pid():
+    pids = _find_all_daemon_pids()
+    if pids:
+        return pids[0]
+    if os.path.exists(DAEMON_PID_PATH):
+        try:
+            os.remove(DAEMON_PID_PATH)
+        except OSError:
+            pass
     return None
 
 
@@ -109,14 +168,21 @@ def daemon_status():
 @daemon_bp.route("/api/admin/daemon/start", methods=["POST"])
 @admin_required
 def daemon_start():
-    if find_daemon_pid() or is_daemon_http_alive():
-        return jsonify({"status": "already_running", "pid": find_daemon_pid()}), 200
+    _reap_zombies()
+    existing_pid = find_daemon_pid()
+    if existing_pid or is_daemon_http_alive():
+        return jsonify({"status": "already_running", "pid": existing_pid}), 200
     daemon_bin = get_daemon_bin()
     if not os.path.isfile(daemon_bin):
         return jsonify({"error": f"Daemon binary not found at {daemon_bin}"}), 404
 
     rootfs_path = get_active_rootfs_path()
     kernel_path = get_kernel_path()
+    if not os.path.isfile(kernel_path):
+        return jsonify({"error": f"Active kernel not found at {kernel_path}"}), 404
+    if not os.path.isfile(rootfs_path):
+        return jsonify({"error": f"Active RootFS not found at {rootfs_path}"}), 404
+
     os.makedirs(LOG_DIR, exist_ok=True)
     trim_log_file(DAEMON_LOG_PATH)
     log_file = open(DAEMON_LOG_PATH, "ab")
@@ -145,46 +211,83 @@ def daemon_start():
     with open(DAEMON_PID_PATH, "w", encoding="utf-8") as f:
         f.write(str(proc.pid))
 
-    for _ in range(15):
+    for _ in range(20):
+        rc = proc.poll()
+        if rc is not None:
+            if os.path.exists(DAEMON_PID_PATH):
+                try:
+                    os.remove(DAEMON_PID_PATH)
+                except OSError:
+                    pass
+            tail = ""
+            if os.path.exists(DAEMON_LOG_PATH):
+                try:
+                    with open(DAEMON_LOG_PATH, "r", encoding="utf-8", errors="replace") as lf:
+                        tail = "".join(lf.readlines()[-15:])
+                except OSError:
+                    pass
+            return jsonify({
+                "error": f"Daemon exited immediately with code {rc}. Check logs/cryospawn.log.",
+                "logs": tail,
+            }), 500
         if is_daemon_http_alive():
             fix_db_perms(get_db_path())
-            return jsonify({"status": "started", "pid": proc.pid, "rootfs": rootfs_path}), 200
+            return jsonify({
+                "status": "started",
+                "pid": find_daemon_pid() or proc.pid,
+                "rootfs": rootfs_path,
+                "kernel": kernel_path,
+            }), 200
         time.sleep(0.15)
 
-    return jsonify({"status": "starting", "pid": proc.pid, "rootfs": rootfs_path}), 200
+    return jsonify({"status": "starting", "pid": proc.pid, "rootfs": rootfs_path, "kernel": kernel_path}), 200
 
 
 @daemon_bp.route("/api/admin/daemon/stop", methods=["POST"])
 @admin_required
 def daemon_stop():
-    pid = find_daemon_pid()
-    if not pid:
+    pids = _find_all_daemon_pids()
+    if not pids and not _is_backend_port_open():
         return jsonify({"status": "not_running"}), 200
-    try:
-        os.kill(pid, signal.SIGTERM)
-        for _ in range(20):
+
+    for pid in pids:
+        try:
+            os.kill(pid, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
+
+    for _ in range(30):
+        _reap_zombies()
+        if not any(_is_pid_alive_non_zombie(p) for p in pids) and not _is_backend_port_open():
+            break
+        time.sleep(0.1)
+
+    for pid in pids:
+        if _is_pid_alive_non_zombie(pid):
             try:
-                os.kill(pid, 0)
-                time.sleep(0.1)
+                os.kill(pid, signal.SIGKILL)
             except ProcessLookupError:
-                break
-        else:
-            os.kill(pid, signal.SIGKILL)
-    except ProcessLookupError:
-        pass
+                pass
+
+    for _ in range(15):
+        _reap_zombies()
+        if not any(_is_pid_alive_non_zombie(p) for p in pids) and not _is_backend_port_open():
+            break
+        time.sleep(0.1)
+
     if os.path.exists(DAEMON_PID_PATH):
         try:
             os.remove(DAEMON_PID_PATH)
         except OSError:
             pass
-    return jsonify({"status": "stopped", "pid": pid})
+    return jsonify({"status": "stopped", "pid": pids[0] if pids else None})
 
 
 @daemon_bp.route("/api/admin/daemon/restart", methods=["POST"])
 @admin_required
 def daemon_restart():
     daemon_stop()
-    time.sleep(0.2)
+    time.sleep(0.25)
     return daemon_start()
 
 
@@ -198,6 +301,14 @@ def daemon_logs():
     with open(DAEMON_LOG_PATH, "r", encoding="utf-8", errors="replace") as f:
         content = f.readlines()[-lines:]
     return jsonify({"logs": "".join(content)})
+
+
+@daemon_bp.route("/api/admin/daemon/logs/clear", methods=["POST"])
+@admin_required
+def daemon_logs_clear():
+    if os.path.exists(DAEMON_LOG_PATH):
+        os.truncate(DAEMON_LOG_PATH, 0)
+    return jsonify({"status": "cleared"})
 
 
 @daemon_bp.route("/api/admin/telemetry", methods=["GET"])

@@ -10,9 +10,11 @@
 #include <cstring>
 #include <functional>
 #include <map>
+#include <unordered_map>
 #include <mutex>
 #include <vector>
 #include <atomic>
+#include <chrono>
 
 // Forward declare callbacks
 using WakeCallback = std::function<bool(int)>;
@@ -23,16 +25,66 @@ inline std::map<std::string, int> active_proxies;
 inline std::atomic<int> active_proxy_connections{0};
 constexpr int MAX_PROXY_CONNECTIONS = 128;
 
+inline std::mutex vm_activity_mutex;
+inline std::unordered_map<int, int> vm_active_connections;
+inline std::unordered_map<int, int64_t> vm_last_activity_epoch;
+
+inline int64_t now_epoch_sec() {
+    return std::chrono::duration_cast<std::chrono::seconds>(
+        std::chrono::system_clock::now().time_since_epoch()
+    ).count();
+}
+
+inline void touch_vm_activity(int vm_id) {
+    if (vm_id < 0) return;
+    int64_t now = now_epoch_sec();
+    std::lock_guard<std::mutex> lock(vm_activity_mutex);
+    vm_last_activity_epoch[vm_id] = now;
+}
+
+inline std::pair<int, int64_t> get_vm_proxy_activity(int vm_id) {
+    std::lock_guard<std::mutex> lock(vm_activity_mutex);
+    int conns = 0;
+    int64_t last = 0;
+    auto cit = vm_active_connections.find(vm_id);
+    if (cit != vm_active_connections.end()) conns = cit->second;
+    auto lit = vm_last_activity_epoch.find(vm_id);
+    if (lit != vm_last_activity_epoch.end()) last = lit->second;
+    return {conns, last};
+}
+
 struct ProxyConnGuard {
-    ProxyConnGuard() { active_proxy_connections.fetch_add(1, std::memory_order_relaxed); }
-    ~ProxyConnGuard() { active_proxy_connections.fetch_sub(1, std::memory_order_relaxed); }
+    int vm_id;
+    explicit ProxyConnGuard(int id) : vm_id(id) {
+        active_proxy_connections.fetch_add(1, std::memory_order_relaxed);
+        int64_t now = now_epoch_sec();
+        std::lock_guard<std::mutex> lock(vm_activity_mutex);
+        vm_active_connections[vm_id]++;
+        vm_last_activity_epoch[vm_id] = now;
+    }
+    ~ProxyConnGuard() {
+        active_proxy_connections.fetch_sub(1, std::memory_order_relaxed);
+        int64_t now = now_epoch_sec();
+        std::lock_guard<std::mutex> lock(vm_activity_mutex);
+        auto it = vm_active_connections.find(vm_id);
+        if (it != vm_active_connections.end() && it->second > 0) {
+            it->second--;
+        }
+        vm_last_activity_epoch[vm_id] = now;
+    }
 };
 
-inline void relay_half(int src_fd, int dst_fd) {
+inline void relay_half(int src_fd, int dst_fd, int vm_id = -1) {
     char buffer[16384];
+    int64_t last_touch = 0;
     while (true) {
         ssize_t bytes = recv(src_fd, buffer, sizeof(buffer), 0);
         if (bytes <= 0) break; // Connection closed or error
+        int64_t now = now_epoch_sec();
+        if (now > last_touch) {
+            touch_vm_activity(vm_id);
+            last_touch = now;
+        }
         
         ssize_t total_sent = 0;
         while (total_sent < bytes) {
@@ -48,7 +100,7 @@ end:
 }
 
 inline void handle_proxy_client(int client_sock, std::string vm_ip, int vm_port, int vm_id, WakeCallback wake_fn, StatusCallback status_fn) {
-    ProxyConnGuard conn_guard;
+    ProxyConnGuard conn_guard(vm_id);
     // 1. Is the VM hibernated or stopped? If so, wake or boot it!
     if (status_fn(vm_id)) {
         std::cout << "[Ghost Proxy] Traffic detected! Waking/starting VM " << vm_id << "...\n";
@@ -91,10 +143,10 @@ inline void handle_proxy_client(int client_sock, std::string vm_ip, int vm_port,
     std::cout << "[Ghost Proxy] Connected to VM " << vm_id << " (" << vm_ip << ":" << vm_port << "). Relaying data...\n";
 
     // 3. Bidirectional relay with clean half-close and coordinated single close
-    std::thread t([client_sock, vm_sock]() {
-        relay_half(client_sock, vm_sock);
+    std::thread t([client_sock, vm_sock, vm_id]() {
+        relay_half(client_sock, vm_sock, vm_id);
     });
-    relay_half(vm_sock, client_sock);
+    relay_half(vm_sock, client_sock, vm_id);
     t.join();
 
     close(client_sock);

@@ -523,6 +523,8 @@ class FrontendAuthTestCase(unittest.TestCase):
         self.assertEqual(sum_res.status_code, 200)
         self.assertIn('quotas', sum_res.json)
         self.assertIn('available', sum_res.json)
+        self.assertNotIn('host_disk_free_gb', sum_res.json.get('usage', {}))
+        self.assertNotIn('host_disk_total_gb', sum_res.json.get('usage', {}))
 
         update_quotas(test_db, {'max_vm_rootfs_gb': 5, 'volumes_hard_limit_gb': 4})
         vm_over = client.post('/api/vms', json={'name': 'bigvm', 'project': 'qproj', 'rootfs_gb': 10})

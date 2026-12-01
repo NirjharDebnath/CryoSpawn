@@ -135,3 +135,62 @@ section.bg-white, div.bg-white {
     background: rgba(244, 63, 94, 0.10);
     color: #9f1239;
 }
+
+.cryo-input {
+    background: rgba(255, 255, 255, 0.92);
+    border: 1px solid rgba(147, 197, 253, 0.85);
+    border-radius: 0.625rem;
+    padding: 0.45rem 0.7rem;
+    font-size: 0.75rem;
+    color: #0c2238;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.cryo-input:focus {
+    outline: none;
+    border-color: #0b4f7c;
+    box-shadow: 0 0 0 3px rgba(11, 79, 124, 0.14);
+}
+
+#cryo-toast-container {
+    position: fixed;
+    top: 1.25rem;
+    right: 1.25rem;
+    z-index: 100;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    max-width: 24rem;
+    pointer-events: none;
+}
+
+.cryo-toast {
+    pointer-events: auto;
+    padding: 0.7rem 0.95rem;
+    border-radius: 0.85rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    backdrop-filter: blur(14px) saturate(145%);
+    box-shadow: 0 12px 28px -8px rgba(12, 34, 56, 0.22);
+    border: 1px solid rgba(147, 197, 253, 0.75);
+    background: rgba(255, 255, 255, 0.96);
+    color: #0c2238;
+    animation: cryoToastIn 0.18s ease-out;
+}
+
+.cryo-toast-success {
+    border-color: rgba(16, 185, 129, 0.45);
+    background: rgba(236, 253, 245, 0.96);
+    color: #065f46;
+}
+
+.cryo-toast-error {
+    border-color: rgba(244, 63, 94, 0.45);
+    background: rgba(255, 241, 242, 0.97);
+    color: #9f1239;
+}
+
+@keyframes cryoToastIn {
+    from { opacity: 0; transform: translateY(-6px) scale(0.98); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+}

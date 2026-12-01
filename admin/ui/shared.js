@@ -147,6 +147,86 @@ function openAdminTerm(wsPath, title) {
     };
 }
 
+function showAdminToast(message, type = 'info', durationMs = 4000) {
+    let container = document.getElementById('cryo-toast-container');
+    if (!container) {
+        container = document.createElement('div');
+        container.id = 'cryo-toast-container';
+        document.body.appendChild(container);
+    }
+    const toast = document.createElement('div');
+    const cls = type === 'success' ? 'cryo-toast-success' : (type === 'error' ? 'cryo-toast-error' : '');
+    toast.className = `cryo-toast ${cls}`;
+    toast.textContent = message;
+    container.appendChild(toast);
+    setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transition = 'opacity 0.2s ease';
+        setTimeout(() => toast.remove(), 220);
+    }, durationMs);
+}
+
+(function initAdminDropdownManager() {
+    function positionMenu(det) {
+        const summary = det.querySelector('summary');
+        const menu = det.querySelector('.cryo-menu');
+        if (!summary || !menu) return;
+        const rect = summary.getBoundingClientRect();
+
+        // Reset to (0, 0) in whatever containing block (e.g. backdrop-filter ancestor) owns `fixed`
+        menu.style.position = 'fixed';
+        menu.style.top = '0px';
+        menu.style.left = '0px';
+        menu.style.right = 'auto';
+        menu.style.bottom = 'auto';
+
+        const cbOrigin = menu.getBoundingClientRect();
+        const menuW = menu.offsetWidth || 192;
+        const menuH = menu.offsetHeight || 160;
+
+        const targetLeft = Math.max(8, Math.min(rect.right - menuW, window.innerWidth - menuW - 8));
+        const spaceBelow = window.innerHeight - rect.bottom;
+        const targetTop = (spaceBelow < menuH + 12 && rect.top > menuH + 12)
+            ? (rect.top - menuH - 6)
+            : (rect.bottom + 6);
+
+        menu.style.left = `${Math.round(targetLeft - cbOrigin.left)}px`;
+        menu.style.top = `${Math.round(targetTop - cbOrigin.top)}px`;
+    }
+
+    document.addEventListener('toggle', (e) => {
+        const det = e.target;
+        if (!det || !det.classList || !det.classList.contains('cryo-dropdown')) return;
+        if (det.open) {
+            document.querySelectorAll('details.cryo-dropdown[open]').forEach(other => {
+                if (other !== det) other.removeAttribute('open');
+            });
+            positionMenu(det);
+        }
+    }, true);
+
+    window.addEventListener('scroll', () => {
+        document.querySelectorAll('details.cryo-dropdown[open]').forEach(positionMenu);
+    }, true);
+    window.addEventListener('resize', () => {
+        document.querySelectorAll('details.cryo-dropdown[open]').forEach(positionMenu);
+    });
+
+    document.addEventListener('pointerdown', (e) => {
+        document.querySelectorAll('details.cryo-dropdown[open]').forEach(det => {
+            if (!det.contains(e.target)) det.removeAttribute('open');
+        });
+    });
+
+    document.addEventListener('click', (e) => {
+        const item = e.target && e.target.closest ? e.target.closest('.cryo-menu-item') : null;
+        if (item) {
+            const det = item.closest('details.cryo-dropdown');
+            if (det) det.removeAttribute('open');
+        }
+    });
+})();
+
 function closeAdminTerm() {
     const modal = document.getElementById('admin-term-modal');
     if (modal) modal.classList.add('hidden');

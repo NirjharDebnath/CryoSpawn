@@ -124,7 +124,12 @@ def _table_exists(conn: sqlite3.Connection, name: str) -> bool:
     return c.fetchone() is not None
 
 
-def get_resource_summary(db_path: str, root_dir: str, user_id=None) -> dict:
+def get_resource_summary(
+    db_path: str,
+    root_dir: str,
+    user_id=None,
+    include_host_info: bool = False,
+) -> dict:
     q = get_quotas(db_path)
     total_vms = 0
     total_rootfs_gb = 0
@@ -153,29 +158,32 @@ def get_resource_summary(db_path: str, root_dir: str, user_id=None) -> dict:
         finally:
             conn.close()
 
-    disk = shutil.disk_usage(root_dir if os.path.isdir(root_dir) else "/")
-    actual_instances_mb = 0.0
-    inst_dir = os.path.join(root_dir, "instances")
-    if os.path.isdir(inst_dir):
-        for fname in os.listdir(inst_dir):
-            fp = os.path.join(inst_dir, fname)
-            if os.path.isfile(fp):
-                try:
-                    actual_instances_mb += (os.stat(fp).st_blocks * 512) / (1024 * 1024)
-                except OSError:
-                    pass
+    usage = {
+        "total_vms": total_vms,
+        "user_vms": user_vms,
+        "total_rootfs_gb": total_rootfs_gb,
+        "total_volumes_gb": total_volumes_gb,
+    }
+
+    if include_host_info:
+        disk = shutil.disk_usage(root_dir if os.path.isdir(root_dir) else "/")
+        actual_instances_mb = 0.0
+        inst_dir = os.path.join(root_dir, "instances")
+        if os.path.isdir(inst_dir):
+            for fname in os.listdir(inst_dir):
+                fp = os.path.join(inst_dir, fname)
+                if os.path.isfile(fp):
+                    try:
+                        actual_instances_mb += (os.stat(fp).st_blocks * 512) / (1024 * 1024)
+                    except OSError:
+                        pass
+        usage["actual_instances_gb"] = round(actual_instances_mb / 1024, 2)
+        usage["host_disk_free_gb"] = round(disk.free / (1024 ** 3), 2)
+        usage["host_disk_total_gb"] = round(disk.total / (1024 ** 3), 2)
 
     return {
         "quotas": q,
-        "usage": {
-            "total_vms": total_vms,
-            "user_vms": user_vms,
-            "total_rootfs_gb": total_rootfs_gb,
-            "total_volumes_gb": total_volumes_gb,
-            "actual_instances_gb": round(actual_instances_mb / 1024, 2),
-            "host_disk_free_gb": round(disk.free / (1024 ** 3), 2),
-            "host_disk_total_gb": round(disk.total / (1024 ** 3), 2),
-        },
+        "usage": usage,
         "available": {
             "rootfs_remaining_gb": max(0, q["rootfs_hard_limit_gb"] - total_rootfs_gb),
             "volumes_remaining_gb": max(0, q["volumes_hard_limit_gb"] - total_volumes_gb),

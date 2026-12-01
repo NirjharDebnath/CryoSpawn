@@ -25,7 +25,10 @@
                     <h1 class="text-2xl font-bold text-[#0c2238]">RootFS Studio</h1>
                     <p class="text-xs text-[#486581] mt-0.5">Manage multiple <code class="font-mono">.ext4</code> images, clone variants (Java, Python, C++), customize via chroot, and switch the active daemon image.</p>
                 </div>
-                <div id="active-rootfs-banner" class="text-xs font-semibold px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200">Active: -</div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <span id="studio-daemon-pill" class="text-xs font-semibold px-3 py-1.5 rounded-xl bg-slate-100 text-slate-700 border border-slate-200">Daemon: Checking...</span>
+                    <div id="active-rootfs-banner" class="text-xs font-semibold px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200">Active: -</div>
+                </div>
             </div>
 
             <!-- Kernel Selector -->
@@ -57,7 +60,7 @@
             </section>
 
             <!-- Images Table -->
-            <section class="bg-white rounded-2xl border border-sky-200 shadow-sm overflow-hidden">
+            <section class="bg-white rounded-2xl border border-sky-200 shadow-sm">
                 <div class="px-5 py-4 border-b border-sky-100 flex items-center justify-between">
                     <h2 class="text-base font-bold text-[#0c2238]">Available RootFS Images</h2>
                     <button onclick="loadImages()" class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-sky-50 border border-sky-200 text-[#0b4f7c]">Refresh</button>
@@ -144,6 +147,35 @@
             `).join('');
         }
 
+        async function restartDaemonNow() {
+            const dr = await api('/api/admin/daemon/restart', { method: 'POST' });
+            const dd = await dr.json().catch(() => ({}));
+            await loadDaemonBadge();
+            if (!dr.ok) {
+                showAdminToast(dd.error || 'Daemon restart failed. Check logs/cryospawn.log.', 'error');
+                return false;
+            }
+            return true;
+        }
+
+        async function loadDaemonBadge() {
+            try {
+                const r = await api('/api/admin/daemon/status');
+                const d = await r.json();
+                const pill = document.getElementById('studio-daemon-pill');
+                if (pill) {
+                    pill.textContent = d.running ? `Daemon: ONLINE (PID ${d.pid ?? '-'})` : 'Daemon: OFFLINE';
+                    pill.className = d.running
+                        ? 'text-xs font-semibold px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200'
+                        : 'text-xs font-semibold px-3 py-1.5 rounded-xl bg-rose-50 text-rose-700 border border-rose-200';
+                }
+                const banner = document.getElementById('active-rootfs-banner');
+                if (banner && d.active_rootfs_name) {
+                    banner.textContent = `RootFS: ${d.active_rootfs_name} • Kernel: ${d.active_kernel_name || '-'}`;
+                }
+            } catch (_) {}
+        }
+
         async function selectAndRestart(name, restart) {
             const r = await api('/api/admin/rootfs/select', {
                 method: 'POST',
@@ -151,38 +183,14 @@
                 body: JSON.stringify({ name })
             });
             const d = await r.json().catch(() => ({}));
-            if (!r.ok) { alert(d.error || 'Failed to select rootfs'); return; }
+            if (!r.ok) { showAdminToast(d.error || 'Failed to select rootfs', 'error'); return; }
             if (restart) {
-                await api('/api/admin/daemon/restart', { method: 'POST' });
-                alert(`Switched active RootFS to ${name} and restarted the C++ daemon.`);
+                const ok = await restartDaemonNow();
+                if (ok) showAdminToast(`Switched active RootFS to ${name} and restarted the C++ daemon.`, 'success');
+            } else {
+                showAdminToast(`Selected RootFS: ${name}. Restart daemon to apply.`, 'info');
             }
-            async function loadKernels() {
-            const r = await api('/api/admin/kernel/list');
-            const d = await r.json();
-            const sel = document.getElementById('kernel-select');
-            sel.innerHTML = d.kernels.map(k =>
-                `<option value="${esc(k.name)}" ${k.active ? 'selected' : ''}>${esc(k.name)} (${k.size_mb} MB)${k.active ? ' [ACTIVE]' : ''}</option>`
-            ).join('');
-        }
-
-        async function selectKernel(restart) {
-            const name = document.getElementById('kernel-select').value;
-            const r = await api('/api/admin/kernel/select', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ name })
-            });
-            const d = await r.json().catch(() => ({}));
-            if (!r.ok) { alert(d.error || 'Failed to select kernel'); return; }
-            if (restart) {
-                await api('/api/admin/daemon/restart', { method: 'POST' });
-                alert(`Switched active Kernel to ${name} and restarted the C++ daemon.`);
-            }
-            loadKernels();
-        }
-
-        loadKernels();
-        loadImages();
+            await Promise.all([loadImages(), loadDaemonBadge()]);
         }
 
         async function fixDns(name) {
@@ -192,7 +200,7 @@
                 body: JSON.stringify({ name })
             });
             const d = await r.json().catch(() => ({}));
-            alert(r.ok ? `DNS (1.1.1.1 / 8.8.8.8) written to ${name}.` : (d.error || 'Fix DNS failed'));
+            showAdminToast(r.ok ? `DNS (1.1.1.1 / 8.8.8.8) written to ${name}.` : (d.error || 'Fix DNS failed'), r.ok ? 'success' : 'error');
         }
 
         async function resizeImg(name) {
@@ -204,34 +212,9 @@
                 body: JSON.stringify({ name, size_gb: parseInt(gb, 10) })
             });
             const d = await r.json().catch(() => ({}));
-            if (!r.ok) alert(d.error || 'Resize failed');
-            async function loadKernels() {
-            const r = await api('/api/admin/kernel/list');
-            const d = await r.json();
-            const sel = document.getElementById('kernel-select');
-            sel.innerHTML = d.kernels.map(k =>
-                `<option value="${esc(k.name)}" ${k.active ? 'selected' : ''}>${esc(k.name)} (${k.size_mb} MB)${k.active ? ' [ACTIVE]' : ''}</option>`
-            ).join('');
-        }
-
-        async function selectKernel(restart) {
-            const name = document.getElementById('kernel-select').value;
-            const r = await api('/api/admin/kernel/select', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ name })
-            });
-            const d = await r.json().catch(() => ({}));
-            if (!r.ok) { alert(d.error || 'Failed to select kernel'); return; }
-            if (restart) {
-                await api('/api/admin/daemon/restart', { method: 'POST' });
-                alert(`Switched active Kernel to ${name} and restarted the C++ daemon.`);
-            }
-            loadKernels();
-        }
-
-        loadKernels();
-        loadImages();
+            if (!r.ok) showAdminToast(d.error || 'Resize failed', 'error');
+            else showAdminToast(`Resized ${name} to ${gb} GB.`, 'success');
+            await loadImages();
         }
 
         async function deleteImg(name) {
@@ -242,34 +225,9 @@
                 body: JSON.stringify({ name })
             });
             const d = await r.json().catch(() => ({}));
-            if (!r.ok) alert(d.error || 'Delete failed');
-            async function loadKernels() {
-            const r = await api('/api/admin/kernel/list');
-            const d = await r.json();
-            const sel = document.getElementById('kernel-select');
-            sel.innerHTML = d.kernels.map(k =>
-                `<option value="${esc(k.name)}" ${k.active ? 'selected' : ''}>${esc(k.name)} (${k.size_mb} MB)${k.active ? ' [ACTIVE]' : ''}</option>`
-            ).join('');
-        }
-
-        async function selectKernel(restart) {
-            const name = document.getElementById('kernel-select').value;
-            const r = await api('/api/admin/kernel/select', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ name })
-            });
-            const d = await r.json().catch(() => ({}));
-            if (!r.ok) { alert(d.error || 'Failed to select kernel'); return; }
-            if (restart) {
-                await api('/api/admin/daemon/restart', { method: 'POST' });
-                alert(`Switched active Kernel to ${name} and restarted the C++ daemon.`);
-            }
-            loadKernels();
-        }
-
-        loadKernels();
-        loadImages();
+            if (!r.ok) showAdminToast(d.error || 'Delete failed', 'error');
+            else showAdminToast(`Deleted ${name}.`, 'success');
+            await loadImages();
         }
 
         document.getElementById('clone-form').addEventListener('submit', async (e) => {
@@ -287,35 +245,12 @@
                     })
                 });
                 const d = await r.json().catch(() => ({}));
-                if (!r.ok) alert(d.error || 'Clone failed');
-                else document.getElementById('clone-target').value = '';
-                async function loadKernels() {
-            const r = await api('/api/admin/kernel/list');
-            const d = await r.json();
-            const sel = document.getElementById('kernel-select');
-            sel.innerHTML = d.kernels.map(k =>
-                `<option value="${esc(k.name)}" ${k.active ? 'selected' : ''}>${esc(k.name)} (${k.size_mb} MB)${k.active ? ' [ACTIVE]' : ''}</option>`
-            ).join('');
-        }
-
-        async function selectKernel(restart) {
-            const name = document.getElementById('kernel-select').value;
-            const r = await api('/api/admin/kernel/select', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ name })
-            });
-            const d = await r.json().catch(() => ({}));
-            if (!r.ok) { alert(d.error || 'Failed to select kernel'); return; }
-            if (restart) {
-                await api('/api/admin/daemon/restart', { method: 'POST' });
-                alert(`Switched active Kernel to ${name} and restarted the C++ daemon.`);
-            }
-            loadKernels();
-        }
-
-        loadKernels();
-        loadImages();
+                if (!r.ok) showAdminToast(d.error || 'Clone failed', 'error');
+                else {
+                    document.getElementById('clone-target').value = '';
+                    showAdminToast(`Cloned image ${d.name || ''}.`, 'success');
+                }
+                await loadImages();
             } finally {
                 btn.disabled = false;
                 btn.textContent = '+ Clone Image';
@@ -339,14 +274,17 @@
                 body: JSON.stringify({ name })
             });
             const d = await r.json().catch(() => ({}));
-            if (!r.ok) { alert(d.error || 'Failed to select kernel'); return; }
+            if (!r.ok) { showAdminToast(d.error || 'Failed to select kernel', 'error'); return; }
             if (restart) {
-                await api('/api/admin/daemon/restart', { method: 'POST' });
-                alert(`Switched active Kernel to ${name} and restarted the C++ daemon.`);
+                const ok = await restartDaemonNow();
+                if (ok) showAdminToast(`Switched active Kernel to ${name} and restarted the C++ daemon.`, 'success');
+            } else {
+                showAdminToast(`Selected Kernel: ${name}.`, 'info');
             }
-            loadKernels();
+            await Promise.all([loadKernels(), loadDaemonBadge()]);
         }
 
+        loadDaemonBadge();
         loadKernels();
         loadImages();
     </script>

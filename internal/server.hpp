@@ -158,7 +158,13 @@ inline void register_routes(httplib::Server& svr, VMManager& manager, const std:
                 {"host_lan_ip", lan_ip},
                 {"project", vm.project_name},
                 {"owner_id", vm.owner_id},
-                {"allow_interproject_routing", vm.allow_interproject_routing}
+                {"allow_interproject_routing", vm.allow_interproject_routing},
+                {"idle_timeout_mins", vm.idle_timeout_mins},
+                {"wake_every_mins", vm.wake_every_mins},
+                {"active_window_mins", vm.active_window_mins},
+                {"sleep_at", vm.sleep_at},
+                {"next_wake_epoch", vm.next_wake_epoch},
+                {"next_sleep_epoch", vm.next_sleep_epoch}
             });
         }
         res.set_content(response_json.dump(), "application/json");
@@ -196,7 +202,13 @@ inline void register_routes(httplib::Server& svr, VMManager& manager, const std:
             {"host_lan_ip", lan_ip},
             {"project", vm.project_name},
             {"owner_id", vm.owner_id},
-            {"allow_interproject_routing", vm.allow_interproject_routing}
+            {"allow_interproject_routing", vm.allow_interproject_routing},
+            {"idle_timeout_mins", vm.idle_timeout_mins},
+            {"wake_every_mins", vm.wake_every_mins},
+            {"active_window_mins", vm.active_window_mins},
+            {"sleep_at", vm.sleep_at},
+            {"next_wake_epoch", vm.next_wake_epoch},
+            {"next_sleep_epoch", vm.next_sleep_epoch}
         };
         res.set_content(response_json.dump(), "application/json");
     });
@@ -437,6 +449,58 @@ inline void register_routes(httplib::Server& svr, VMManager& manager, const std:
         } else {
             res.status = 500;
             res.set_content(R"({"error": "Failed to hibernate"})", "application/json");
+        }
+    });
+
+    // Configures idle auto-hibernate and cron/daily sleep-wake schedule for a microVM
+    svr.Post(R"(^/api/vms/([a-zA-Z0-9-]+)/schedule$)", [ctx](const httplib::Request& req, httplib::Response& res) {
+        int user_id; bool is_admin;
+        if (!ServerContext::authenticate(req, res, user_id, is_admin)) return;
+
+        if (req.matches.size() < 2) { res.status = 400; res.set_content(R"({"error": "Bad request"})", "application/json"); return; }
+        int id = ctx->manager.get_slot_by_uuid(req.matches[1]);
+        if (id == -1) { res.status = 404; res.set_content(R"({"error": "VM not found"})", "application/json"); return; }
+        bool can_modify = ctx->manager.user_owns_vm(id, user_id) || (is_admin && req.has_param("all") && req.get_param_value("all") == "true");
+        if (!can_modify) { res.status = 403; res.set_content(R"({"error": "Forbidden"})", "application/json"); return; }
+
+        try {
+            json body = json::parse(req.body);
+            int idle_mins = body.value("idle_timeout_mins", 0);
+            int wake_every = body.value("wake_every_mins", 0);
+            int active_win = body.value("active_window_mins", 0);
+            std::string sleep_at = body.value("sleep_at", "");
+
+            if (idle_mins < 0 || wake_every < 0 || active_win < 0) {
+                res.status = 400;
+                res.set_content(R"({"error": "Schedule durations must be non-negative"})", "application/json");
+                return;
+            }
+            if (wake_every > 0 && active_win <= 0) {
+                res.status = 400;
+                res.set_content(R"({"error": "Active window must be > 0 minutes when wake interval is set"})", "application/json");
+                return;
+            }
+
+            if (!ctx->manager.update_vm_schedule(id, idle_mins, wake_every, active_win, sleep_at)) {
+                res.status = 400;
+                res.set_content(R"json({"error": "Invalid schedule parameters (check HH:MM format)"})json", "application/json");
+                return;
+            }
+
+            MicroVM vm;
+            ctx->manager.get_vm(id, vm);
+            res.set_content(json{
+                {"status", "schedule updated"},
+                {"idle_timeout_mins", vm.idle_timeout_mins},
+                {"wake_every_mins", vm.wake_every_mins},
+                {"active_window_mins", vm.active_window_mins},
+                {"sleep_at", vm.sleep_at},
+                {"next_wake_epoch", vm.next_wake_epoch},
+                {"next_sleep_epoch", vm.next_sleep_epoch}
+            }.dump(), "application/json");
+        } catch (...) {
+            res.status = 400;
+            res.set_content(R"({"error": "Invalid JSON payload"})", "application/json");
         }
     });
 
@@ -685,6 +749,7 @@ inline void register_routes(httplib::Server& svr, VMManager& manager, const std:
         if (!ServerContext::authenticate(req, res, user_id, is_admin)) return;
 
         bool show_all = (is_admin && req.has_param("all") && req.get_param_value("all") == "true");
+        ctx->manager.reconcile_volumes();
         auto vms = ctx->manager.list_vms(user_id, show_all);
         auto get_vm_info = [&](int id, std::string& uuid, std::string& name) {
             for (const auto& v : vms) {

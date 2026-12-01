@@ -59,18 +59,21 @@
                         </div>
                         <p id="daemon-meta" class="text-xs font-mono text-[#486581] mt-1">PID: -</p>
                     </div>
-                    <div class="flex flex-wrap gap-2">
-                        <button onclick="daemonAction('start')" class="text-xs font-semibold px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white">Start</button>
-                        <button onclick="daemonAction('restart')" class="text-xs font-semibold px-3.5 py-2 rounded-lg bg-[#0b4f7c] hover:bg-[#093e63] text-white">Restart</button>
-                        <button onclick="daemonAction('stop')" class="text-xs font-semibold px-3.5 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white">Stop</button>
-                        <a href="/rootfs" class="text-xs font-semibold px-3.5 py-2 rounded-lg bg-sky-50 hover:bg-sky-100 text-[#0b4f7c] border border-sky-200">Switch RootFS →</a>
+                    <div class="flex flex-wrap gap-2" id="daemon-action-btns">
+                        <button onclick="daemonAction('start')" class="text-xs font-semibold px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white transition-colors">Start</button>
+                        <button onclick="daemonAction('restart')" class="text-xs font-semibold px-3.5 py-2 rounded-lg bg-[#0b4f7c] hover:bg-[#093e63] text-white transition-colors">Restart</button>
+                        <button onclick="daemonAction('stop')" class="text-xs font-semibold px-3.5 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white transition-colors">Stop</button>
+                        <a href="/rootfs" class="text-xs font-semibold px-3.5 py-2 rounded-lg bg-sky-50 hover:bg-sky-100 text-[#0b4f7c] border border-sky-200 transition-colors">Switch RootFS →</a>
                     </div>
                 </div>
 
                 <div class="bg-slate-50 border border-sky-200 rounded-xl overflow-hidden">
                     <div class="px-3.5 py-2 bg-sky-100/70 border-b border-sky-200 flex items-center justify-between text-xs font-semibold text-[#1e3a52]">
                         <span>Live Daemon Output (logs/cryospawn.log)</span>
-                        <button onclick="loadDaemonLogs()" class="text-[11px] text-[#0b4f7c] hover:underline">Refresh</button>
+                        <div class="flex items-center gap-3">
+                            <button onclick="loadDaemonLogs()" class="text-[11px] text-[#0b4f7c] hover:underline">Refresh</button>
+                            <button onclick="clearDaemonLogs()" class="text-[11px] text-rose-700 hover:underline">Clear Logs</button>
+                        </div>
                     </div>
                     <pre id="daemon-logs" class="text-slate-800 text-xs font-mono p-3.5 h-64 overflow-y-auto whitespace-pre-wrap leading-relaxed">Loading daemon logs...</pre>
                 </div>
@@ -130,7 +133,7 @@
                     ? 'text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200'
                     : 'text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200';
                 document.getElementById('daemon-meta').textContent =
-                    `PID: ${d.pid ?? 'none'} • HTTP: ${d.http_alive ? 'up' : 'down'} • Active RootFS: ${d.active_rootfs_name}`;
+                    `PID: ${d.pid ?? 'none'} • HTTP: ${d.http_alive ? 'up' : 'down'} • RootFS: ${d.active_rootfs_name} • Kernel: ${d.active_kernel_name || '-'}`;
 
                 const t = await tRes.json();
                 document.getElementById('t-load').textContent = t.load_avg.join(' / ');
@@ -140,23 +143,58 @@
             } catch (e) { console.error(e); }
         }
 
+        let initialLogLoad = true;
         async function loadDaemonLogs() {
             const r = await api('/api/admin/daemon/logs');
             const d = await r.json();
             const el = document.getElementById('daemon-logs');
-            el.textContent = d.logs || '';
-            el.scrollTop = el.scrollHeight;
+            const nearBottom = initialLogLoad || (el.scrollHeight - el.scrollTop - el.clientHeight < 48);
+            const nextText = d.logs || '';
+            if (el.textContent !== nextText) {
+                el.textContent = nextText;
+                if (nearBottom) el.scrollTop = el.scrollHeight;
+            }
+            initialLogLoad = false;
+        }
+
+        async function clearDaemonLogs() {
+            const r = await api('/api/admin/daemon/logs/clear', { method: 'POST' });
+            if (r.ok) {
+                document.getElementById('daemon-logs').textContent = '';
+                showAdminToast('Daemon logs cleared.', 'success');
+            } else {
+                showAdminToast('Failed to clear logs.', 'error');
+            }
         }
 
         async function daemonAction(act) {
-            await api(`/api/admin/daemon/${act}`, { method: 'POST' });
-            await refreshOverview();
-            await loadDaemonLogs();
+            const wrap = document.getElementById('daemon-action-btns');
+            const btns = wrap ? wrap.querySelectorAll('button') : [];
+            btns.forEach(b => { b.disabled = true; b.classList.add('opacity-60'); });
+            try {
+                const r = await api(`/api/admin/daemon/${act}`, { method: 'POST' });
+                const d = await r.json().catch(() => ({}));
+                if (!r.ok) {
+                    showAdminToast(d.error || `Daemon ${act} failed`, 'error', 6000);
+                } else {
+                    const msg = d.status === 'already_running'
+                        ? `Daemon is already running (PID ${d.pid ?? '-'}).`
+                        : `Daemon ${d.status || act} (PID ${d.pid ?? '-'}).`;
+                    showAdminToast(msg, 'success');
+                }
+                await refreshOverview();
+                await loadDaemonLogs();
+            } finally {
+                btns.forEach(b => { b.disabled = false; b.classList.remove('opacity-60'); });
+            }
         }
 
         async function emergencyHibernateAll() {
             if (!confirm('Hibernate all running VMs?')) return;
-            await api('/api/admin/emergency/hibernate-all', { method: 'POST' });
+            const r = await api('/api/admin/emergency/hibernate-all', { method: 'POST' });
+            const d = await r.json().catch(() => ({}));
+            if (!r.ok) showAdminToast(d.error || 'Hibernate all failed', 'error');
+            else showAdminToast(`Hibernated ${(d.hibernated || []).filter(x => x.ok).length} VM(s).`, 'success');
             refreshOverview();
         }
 
@@ -165,7 +203,7 @@
             const r = await api('/api/admin/emergency/delete-all-vms', { method: 'POST' });
             const d = await r.json().catch(() => ({}));
             const count = (d.deleted || []).filter(x => x.ok).length;
-            alert(`Terminated ${count} MicroVM(s).`);
+            showAdminToast(`Terminated ${count} MicroVM(s).`, r.ok ? 'success' : 'error');
             refreshOverview();
             loadQuotas();
         }

@@ -29,6 +29,95 @@ let configuredPublicDomain = '';
 let lastRenderState = "";
 let fetchSeq = 0;
 let latestAppliedSeq = 0;
+let pendingRenderArgs = null;
+let activeSelectUntil = 0;
+
+function isUiInteracting() {
+    if (typeof document === 'undefined') return false;
+    if (typeof document.querySelector === 'function' && document.querySelector('details.cryo-dropdown[open]')) {
+        return true;
+    }
+    if (Date.now() < activeSelectUntil) {
+        return true;
+    }
+    const active = document.activeElement;
+    if (active) {
+        const tag = (active.tagName || '').toUpperCase();
+        if (tag === 'SELECT') return true;
+        if (typeof active.closest === 'function' && active.closest('.cryo-dropdown[open]')) return true;
+        const inputType = (active.type || '').toLowerCase();
+        const isTextInput = (tag === 'TEXTAREA') || (tag === 'INPUT' && !['checkbox', 'radio', 'button', 'submit', 'reset'].includes(inputType));
+        if (isTextInput && typeof active.closest === 'function') {
+            if (active.closest('#vm-table-body, #volumes-container, #links-container, #routing-permissions-container')) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+function flushPendingRender() {
+    if (!pendingRenderArgs || isUiInteracting()) return;
+    const args = pendingRenderArgs;
+    pendingRenderArgs = null;
+    applyLiveRender(args.vms, args.links, args.volumes, args.persistedProjects, args.activeProject);
+    lastRenderState = args.stateKey;
+}
+
+function applyLiveRender(vms, links, volumes, persistedProjects, activeProject) {
+    if (activeProject) {
+        renderProjectPage(vms, persistedProjects, activeProject);
+    } else {
+        renderProjects(vms, persistedProjects);
+        renderTable(vms);
+        updateLinkSelectors(vms);
+        renderLinks(links, vms);
+        renderVolumes(volumes, vms);
+        renderRoutingPermissions(vms);
+    }
+}
+
+if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+    document.addEventListener('pointerdown', (e) => {
+        const t = e.target;
+        if (t && t.tagName && t.tagName.toUpperCase() === 'SELECT') {
+            activeSelectUntil = Date.now() + 8000;
+        }
+        if (typeof document.querySelectorAll === 'function') {
+            document.querySelectorAll('details.cryo-dropdown[open]').forEach(det => {
+                if (!det.contains(t)) det.removeAttribute('open');
+            });
+        }
+    });
+    document.addEventListener('click', (e) => {
+        const t = e.target;
+        if (t && typeof t.closest === 'function') {
+            const item = t.closest('.cryo-menu-item');
+            if (item) {
+                const det = item.closest('details.cryo-dropdown');
+                if (det) det.removeAttribute('open');
+                setTimeout(flushPendingRender, 50);
+            }
+        }
+    });
+    document.addEventListener('change', (e) => {
+        if (e.target && e.target.tagName && e.target.tagName.toUpperCase() === 'SELECT') {
+            activeSelectUntil = 0;
+            setTimeout(flushPendingRender, 50);
+        }
+    });
+    document.addEventListener('focusout', (e) => {
+        if (e.target && e.target.tagName && e.target.tagName.toUpperCase() === 'SELECT') {
+            activeSelectUntil = 0;
+            setTimeout(flushPendingRender, 80);
+        }
+    });
+    document.addEventListener('toggle', (e) => {
+        if (e.target && e.target.classList && e.target.classList.contains('cryo-dropdown') && !e.target.open) {
+            setTimeout(flushPendingRender, 50);
+        }
+    }, true);
+}
 
 function getPublicDomain() {
     if (configuredPublicDomain) return configuredPublicDomain;
@@ -379,17 +468,13 @@ async function fetchData() {
 
         const currentState = JSON.stringify({ vms, links, volumes, persistedProjects, activeProject });
         if (currentState !== lastRenderState) {
-            if (activeProject) {
-                renderProjectPage(vms, persistedProjects, activeProject);
+            if (isUiInteracting()) {
+                pendingRenderArgs = { vms, links, volumes, persistedProjects, activeProject, stateKey: currentState };
             } else {
-                renderProjects(vms, persistedProjects);
-                renderTable(vms);
-                updateLinkSelectors(vms);
-                renderLinks(links, vms);
-                renderVolumes(volumes, vms);
-                renderRoutingPermissions(vms);
+                pendingRenderArgs = null;
+                applyLiveRender(vms, links, volumes, persistedProjects, activeProject);
+                lastRenderState = currentState;
             }
-            lastRenderState = currentState;
         }
     } catch (error) {
         console.error("Fetch Data Error:", error);
@@ -429,6 +514,7 @@ function renderTable(vms) {
             if (vm.ssh_exposed) {
                 menuItems.push(`<button type="button" onclick="copySSH(this, '${safeJsUuid}', ${safeHostPort}, '${safeJsLanIp}')" class="cryo-menu-item">Copy SSH Command</button>`);
             }
+            menuItems.push(`<button type="button" onclick="openScheduleModal('${safeJsUuid}')" class="cryo-menu-item">Sleep &amp; Cron Schedule</button>`);
             menuItems.push(`<button type="button" onclick="hibernateVM('${safeJsUuid}')" class="cryo-menu-item">Hibernate VM</button>`);
             menuItems.push(`<button type="button" onclick="restartVM('${safeJsUuid}')" class="cryo-menu-item">Restart VM</button>`);
             menuItems.push(`<div class="cryo-menu-divider"></div>`);
@@ -452,6 +538,7 @@ function renderTable(vms) {
                     <details class="cryo-dropdown">
                         <summary class="cryo-btn-crystal" aria-label="More VM actions">⋯</summary>
                         <div class="cryo-menu">
+                            <button type="button" onclick="openScheduleModal('${safeJsUuid}')" class="cryo-menu-item">Sleep &amp; Cron Schedule</button>
                             <button type="button" onclick="deleteVM('${safeJsUuid}')" class="cryo-menu-item cryo-menu-danger">Delete VM</button>
                         </div>
                     </details>
@@ -466,6 +553,7 @@ function renderTable(vms) {
                     <details class="cryo-dropdown">
                         <summary class="cryo-btn-crystal" aria-label="More VM actions">⋯</summary>
                         <div class="cryo-menu">
+                            <button type="button" onclick="openScheduleModal('${safeJsUuid}')" class="cryo-menu-item">Sleep &amp; Cron Schedule</button>
                             <button type="button" onclick="deleteVM('${safeJsUuid}')" class="cryo-menu-item cryo-menu-danger">Delete VM</button>
                         </div>
                     </details>
@@ -522,6 +610,14 @@ function renderTable(vms) {
             </div>
         `;
 
+        const schedParts = [];
+        if ((vm.idle_timeout_mins || 0) > 0) schedParts.push(`Idle ${vm.idle_timeout_mins}m`);
+        if ((vm.wake_every_mins || 0) > 0 && (vm.active_window_mins || 0) > 0) schedParts.push(`Cron ${vm.active_window_mins}m/${vm.wake_every_mins}m`);
+        if (vm.sleep_at) schedParts.push(`Sleep ${escapeHtml(vm.sleep_at)}`);
+        const scheduleBadge = schedParts.length > 0
+            ? `<button type="button" onclick="openScheduleModal('${safeJsUuid}')" class="mt-1.5 inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-sky-50 text-sky-700 border border-sky-200 hover:bg-sky-100">${schedParts.join(' · ')}</button>`
+            : '';
+
         return `
         <tr class="hover:bg-white/60 transition-colors">
             <td class="px-6 py-4 align-top">
@@ -530,7 +626,7 @@ function renderTable(vms) {
                 <div class="text-xs text-[#486581] mt-1"><span class="font-semibold text-[#1e3a52]">Project:</span> ${escapeHtml(normalizeProjectName(vm.project))}</div>
                 ${domains}
             </td>
-            <td class="px-6 py-4 align-top">${statusBadge}</td>
+            <td class="px-6 py-4 align-top">${statusBadge}${scheduleBadge}</td>
             <td class="px-6 py-4 align-top font-mono text-xs text-[#1e3a52]">
                 <div>${escapeHtml(vm.ip)}</div>
                 <div class="text-[10px] text-[#486581] mt-1">Host: ${escapeHtml(vm.host_ip)}</div>
@@ -749,9 +845,12 @@ function updateLinkSelectors(vms) {
         });
         optHtml1 += `</optgroup>`;
     }
-    linkVm1.innerHTML = optHtml1 || `<option value="" disabled selected>No running VMs available</option>`;
-    if (prev1 && runningVMs.some(v => v.uuid === prev1)) {
-        linkVm1.value = prev1;
+    const nextHtml1 = optHtml1 || `<option value="" disabled selected>No running VMs available</option>`;
+    if (linkVm1.innerHTML !== nextHtml1 && (typeof document === 'undefined' || document.activeElement !== linkVm1)) {
+        linkVm1.innerHTML = nextHtml1;
+        if (prev1 && runningVMs.some(v => v.uuid === prev1)) {
+            linkVm1.value = prev1;
+        }
     }
 
     updateDestinationSelector(vms);
@@ -817,10 +916,12 @@ function updateDestinationSelector(vms) {
         }
     }
 
-    linkVm2.innerHTML = optHtml2;
-    const allEligible = [...sameProjectTargets, ...interProjectTargets];
-    if (prev2 && allEligible.some(v => v.uuid === prev2)) {
-        linkVm2.value = prev2;
+    if (linkVm2.innerHTML !== optHtml2 && (typeof document === 'undefined' || document.activeElement !== linkVm2)) {
+        linkVm2.innerHTML = optHtml2;
+        const allEligible = [...sameProjectTargets, ...interProjectTargets];
+        if (prev2 && allEligible.some(v => v.uuid === prev2)) {
+            linkVm2.value = prev2;
+        }
     }
 }
 
@@ -1111,6 +1212,125 @@ async function hibernateVM(uuid) {
     }
 }
 
+function updateSchedulePreview() {
+    const wakeEvery = parseInt(document.getElementById('sched-wake-every').value || '0', 10);
+    const activeWin = parseInt(document.getElementById('sched-active-win').value || '0', 10);
+    const preview = document.getElementById('sched-cron-preview');
+    if (!preview) return;
+    if (wakeEvery > 0 && activeWin > 0) {
+        const sleepMins = Math.max(0, wakeEvery - activeWin);
+        preview.textContent = `Wakes every ${wakeEvery}m, stays active ${activeWin}m, then sleeps ${sleepMins}m.`;
+        preview.classList.remove('hidden');
+    } else {
+        preview.classList.add('hidden');
+    }
+}
+
+function ensureScheduleModal() {
+    if (document.getElementById('schedule-modal')) return;
+    const modal = document.createElement('div');
+    modal.id = 'schedule-modal';
+    modal.className = 'hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-xs p-4';
+    modal.innerHTML = `
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-md overflow-hidden">
+            <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
+                <div>
+                    <h3 class="text-sm font-semibold text-slate-800">Sleep &amp; Cron Schedule</h3>
+                    <p id="sched-vm-label" class="text-xs text-slate-500 mt-0.5"></p>
+                </div>
+                <button type="button" onclick="closeScheduleModal()" class="text-slate-400 hover:text-slate-600 text-lg leading-none px-1">&times;</button>
+            </div>
+            <form id="schedule-form" onsubmit="saveVMSchedule(event)" class="p-5 space-y-4">
+                <input type="hidden" id="sched-vm-uuid">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Auto-Hibernate When Idle (minutes)</label>
+                    <input type="number" id="sched-idle-mins" min="0" placeholder="0 (disabled)" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500">
+                    <p class="text-[11px] text-slate-400 mt-1">Sleeps only when Console/SSH/HTTP proxies, network, and CPU are all quiet. Set 0 to disable.</p>
+                </div>
+                <div class="grid grid-cols-2 gap-3 pt-1 border-t border-slate-100">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Cron Wake Every (mins)</label>
+                        <input type="number" id="sched-wake-every" min="0" placeholder="0 (off)" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Stay Active For (mins)</label>
+                        <input type="number" id="sched-active-win" min="0" placeholder="0 (off)" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500">
+                    </div>
+                </div>
+                <p id="sched-cron-preview" class="text-[11px] text-sky-700 bg-sky-50 border border-sky-100 rounded-lg px-3 py-2 hidden"></p>
+                <div class="pt-1 border-t border-slate-100">
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Daily Sleep Time (optional)</label>
+                    <input type="time" id="sched-sleep-at" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500">
+                    <p class="text-[11px] text-slate-400 mt-1">Automatically hibernates at this local time every day if no proxy session is open.</p>
+                </div>
+                <div class="flex items-center justify-between pt-2 border-t border-slate-100">
+                    <button type="button" onclick="clearVMSchedule()" class="text-xs font-medium text-slate-500 hover:text-rose-600">Clear All</button>
+                    <div class="flex items-center gap-2">
+                        <button type="button" onclick="closeScheduleModal()" class="px-3 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-100">Cancel</button>
+                        <button type="submit" id="sched-save-btn" class="px-4 py-1.5 rounded-lg text-xs font-semibold bg-sky-600 hover:bg-sky-700 text-white">Save Schedule</button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    `;
+    document.body.appendChild(modal);
+}
+
+function openScheduleModal(uuid) {
+    ensureScheduleModal();
+    const vm = (cachedVMs || []).find(v => v.uuid === uuid);
+    if (!vm) return;
+    document.getElementById('sched-vm-uuid').value = uuid;
+    document.getElementById('sched-vm-label').textContent = `${vm.name || uuid} (${vm.ip})`;
+    document.getElementById('sched-idle-mins').value = vm.idle_timeout_mins || 0;
+    document.getElementById('sched-wake-every').value = vm.wake_every_mins || 0;
+    document.getElementById('sched-active-win').value = vm.active_window_mins || 0;
+    document.getElementById('sched-sleep-at').value = vm.sleep_at || '';
+    document.getElementById('sched-wake-every').oninput = updateSchedulePreview;
+    document.getElementById('sched-active-win').oninput = updateSchedulePreview;
+    updateSchedulePreview();
+    document.getElementById('schedule-modal').classList.remove('hidden');
+}
+
+function closeScheduleModal() {
+    document.getElementById('schedule-modal').classList.add('hidden');
+}
+
+function clearVMSchedule() {
+    document.getElementById('sched-idle-mins').value = 0;
+    document.getElementById('sched-wake-every').value = 0;
+    document.getElementById('sched-active-win').value = 0;
+    document.getElementById('sched-sleep-at').value = '';
+    updateSchedulePreview();
+}
+
+async function saveVMSchedule(e) {
+    e.preventDefault();
+    const uuid = document.getElementById('sched-vm-uuid').value;
+    const payload = {
+        idle_timeout_mins: parseInt(document.getElementById('sched-idle-mins').value || '0', 10) || 0,
+        wake_every_mins: parseInt(document.getElementById('sched-wake-every').value || '0', 10) || 0,
+        active_window_mins: parseInt(document.getElementById('sched-active-win').value || '0', 10) || 0,
+        sleep_at: (document.getElementById('sched-sleep-at').value || '').trim()
+    };
+    try {
+        const res = await fetch(`${API_URL}/${encodeURIComponent(uuid)}/schedule`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+            alert(data.error || 'Failed to save schedule');
+            return;
+        }
+        closeScheduleModal();
+        fetchData();
+    } catch (err) {
+        alert('Failed to save schedule: ' + err.message);
+    }
+}
+
 async function wakeVM(uuid) {
     try {
         const res = await fetch(`${API_URL}/${encodeURIComponent(uuid)}/wake`, {method:'POST'});
@@ -1350,9 +1570,20 @@ function renderResourceSummary(summary) {
             <span>&bull; Volumes: <strong>${a.volumes_remaining_gb} GB</strong> free (${u.total_volumes_gb}/${q.volumes_hard_limit_gb} GB)</span>
             <span>&bull; Your VMs: <strong>${u.user_vms}/${q.max_vms_per_user}</strong></span>
         </div>
-        <div class="text-[11px] text-[#486581]">Host Disk Free: <strong>${u.host_disk_free_gb} GB</strong></div>
     `;
     bar.classList.remove('hidden');
+
+    const slider = document.getElementById('rootfs_gb');
+    const display = document.getElementById('rootfs_display');
+    if (slider && q.max_vm_rootfs_gb) {
+        const nextMax = Math.max(3, parseInt(q.max_vm_rootfs_gb, 10) || 15);
+        slider.max = String(nextMax);
+        const curVal = parseInt(slider.value, 10);
+        if (!isNaN(curVal) && curVal > nextMax) {
+            slider.value = String(nextMax);
+            if (display) display.textContent = nextMax + ' GB';
+        }
+    }
 }
 
 async function refreshResourceSummary() {

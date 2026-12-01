@@ -16,6 +16,8 @@
 #include <chrono>
 #include <atomic>
 #include <condition_variable>
+#include <fstream>
+#include <ctime>
 
 #include "api.hpp"
 #include "network.hpp"
@@ -46,6 +48,12 @@ struct MicroVM {
     int host_port = 0;
     std::string project_name = "default";
     bool allow_interproject_routing = false;
+    int idle_timeout_mins = 0;
+    int wake_every_mins = 0;
+    int active_window_mins = 0;
+    std::string sleep_at = "";
+    int64_t next_wake_epoch = 0;
+    int64_t next_sleep_epoch = 0;
 };
 
 class VMManager {
@@ -57,6 +65,17 @@ private:
     std::condition_variable reaper_cv_;
     std::mutex reaper_cv_mtx_;
     std::thread reaper_thread_;
+
+    struct VMTelemetry {
+        uint64_t tap_bytes = 0;
+        uint64_t cpu_ticks = 0;
+        int64_t idle_since = 0;
+    };
+    std::unordered_map<int, VMTelemetry> telemetry_;
+    std::atomic<bool> stop_scheduler_{false};
+    std::condition_variable scheduler_cv_;
+    std::mutex scheduler_cv_mtx_;
+    std::thread scheduler_thread_;
 
     std::string generate_vol_id() {
         std::random_device rd;
@@ -93,6 +112,70 @@ private:
         int status = 0;
         if (waitpid(pid, &status, 0) < 0) return -1;
         return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+    }
+
+    // Polls for Firecracker's API socket up to 1.5s, exiting early if the child process dies.
+    static bool wait_for_socket(const std::string& socket_path, pid_t pid) {
+        for (int i = 0; i < 750; ++i) {
+            if (access(socket_path.c_str(), F_OK) == 0) return true;
+            if (pid > 0) {
+                int status = 0;
+                if (waitpid(pid, &status, WNOHANG) > 0 || kill(pid, 0) != 0) return false;
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        return false;
+    }
+
+    static uint64_t read_sysfs_u64(const std::string& path) {
+        std::ifstream f(path);
+        uint64_t val = 0;
+        if (f >> val) return val;
+        return 0;
+    }
+
+    static uint64_t read_tap_bytes(const std::string& tap_name) {
+        if (tap_name.empty()) return 0;
+        std::string base = "/sys/class/net/" + tap_name + "/statistics/";
+        return read_sysfs_u64(base + "rx_bytes") + read_sysfs_u64(base + "tx_bytes");
+    }
+
+    static uint64_t read_proc_cpu_ticks(pid_t pid) {
+        if (pid <= 0) return 0;
+        std::ifstream f("/proc/" + std::to_string(pid) + "/stat");
+        std::string line;
+        if (!std::getline(f, line)) return 0;
+        size_t rparen = line.rfind(')');
+        if (rparen == std::string::npos || rparen + 2 >= line.size()) return 0;
+        std::istringstream iss(line.substr(rparen + 2));
+        std::string tok;
+        uint64_t utime = 0, stime = 0;
+        // After ')': field 3 is state (idx 0); utime is field 14 (idx 11), stime is field 15 (idx 12).
+        for (int idx = 0; idx <= 12 && (iss >> tok); ++idx) {
+            if (idx == 11) { try { utime = std::stoull(tok); } catch (...) {} }
+            if (idx == 12) { try { stime = std::stoull(tok); } catch (...) {} }
+        }
+        return utime + stime;
+    }
+
+    static int64_t compute_next_daily_epoch(const std::string& hhmm, int64_t now_epoch) {
+        if (hhmm.size() != 5 || hhmm[2] != ':') return 0;
+        int hh = -1, mm = -1;
+        try {
+            hh = std::stoi(hhmm.substr(0, 2));
+            mm = std::stoi(hhmm.substr(3, 2));
+        } catch (...) { return 0; }
+        if (hh < 0 || hh > 23 || mm < 0 || mm > 59) return 0;
+
+        std::time_t t = static_cast<std::time_t>(now_epoch);
+        std::tm tm_local{};
+        localtime_r(&t, &tm_local);
+        tm_local.tm_hour = hh;
+        tm_local.tm_min = mm;
+        tm_local.tm_sec = 0;
+        int64_t target = static_cast<int64_t>(std::mktime(&tm_local));
+        if (target <= now_epoch) target += 86400;
+        return target;
     }
 
     std::vector<std::string> collect_peer_taps_locked(int vm_id) {
@@ -224,6 +307,12 @@ public:
             vm.name = r.name;
             vm.owner_id = r.owner_id;
             vm.allow_interproject_routing = r.allow_interproject_routing;
+            vm.idle_timeout_mins = r.idle_timeout_mins;
+            vm.wake_every_mins = r.wake_every_mins;
+            vm.active_window_mins = r.active_window_mins;
+            vm.sleep_at = r.sleep_at;
+            vm.next_wake_epoch = r.next_wake_epoch;
+            vm.next_sleep_epoch = r.next_sleep_epoch;
             vm.mac = r.mac.empty() ? generate_mac(r.slot) : r.mac;
             if (r.mac.empty()) {
                 db.update_mac(vm.id, vm.mac);
@@ -235,12 +324,27 @@ public:
                 db.update_uuid_and_name(vm.id, vm.uuid, vm.name);
             }
 
-            // Hibernated or stopped VMs are preserved intact on disk
+            // Hibernated or stopped VMs are preserved intact on disk if their rootfs still exists
             if (r.status == "hibernated" || r.status == "stopped") {
+                std::error_code ec;
+                std::string vm_rootfs = config::BASE_PATH + "/instances/cryo-" + get_hex(vm.uuid) + "_rootfs.ext4";
+                if (!std::filesystem::exists(vm_rootfs, ec)) {
+                    std::cout << "[-] RootFS missing on disk for VM " << r.slot << " (" << vm.uuid << "), cleaning stale DB entry\n";
+                    cleanup_vm_resources(vm);
+                    continue;
+                }
+                if (r.status == "hibernated") {
+                    std::string vm_snap = config::BASE_PATH + "/instances/cryo-" + get_hex(vm.uuid) + "_state.snap";
+                    std::string vm_mem = config::BASE_PATH + "/instances/cryo-" + get_hex(vm.uuid) + "_mem.ram";
+                    if (!std::filesystem::exists(vm_snap, ec) || !std::filesystem::exists(vm_mem, ec)) {
+                        vm.status = "stopped";
+                        db.update_status(vm.id, "stopped");
+                    }
+                }
                 vm.pid = 0;
                 active_uuids.insert(vm.uuid);
                 vms[r.slot] = vm;
-                std::cout << "[+] Preserved " << r.status << " VM " << r.slot << " (" << vm.uuid << ")\n";
+                std::cout << "[+] Preserved " << vm.status << " VM " << r.slot << " (" << vm.uuid << ")\n";
             } else if (r.pid > 0 && kill(r.pid, 0) == 0) {
                 // Running VM whose Firecracker process is genuinely active
                 active_uuids.insert(vm.uuid);
@@ -255,7 +359,20 @@ public:
         }
         db.cleanup_orphaned_volumes();
         db.cleanup_orphaned_links();
+        reconcile_volumes();
         cleanup_orphaned_taps(active_taps);
+    }
+
+    void reconcile_volumes() {
+        std::error_code ec;
+        auto all_vols = db.get_volumes(1, true);
+        for (const auto& vol : all_vols) {
+            std::string vol_path = config::BASE_PATH + "/volumes/vol_" + std::to_string(vol.id) + ".ext4";
+            if (!std::filesystem::exists(vol_path, ec)) {
+                std::cout << "[-] Volume file missing on disk (" << vol_path << "), removing stale DB row #" << vol.id << "\n";
+                db.remove_volume(vol.id);
+            }
+        }
     }
 
     void start_reaper() {
@@ -341,6 +458,132 @@ public:
         }
     }
 
+    void start_scheduler() {
+        stop_scheduler_.store(false);
+        scheduler_thread_ = std::thread([this]() {
+            while (!stop_scheduler_.load()) {
+                {
+                    std::unique_lock<std::mutex> cv_lock(scheduler_cv_mtx_);
+                    scheduler_cv_.wait_for(cv_lock, std::chrono::seconds(15), [this]() {
+                        return stop_scheduler_.load();
+                    });
+                }
+                if (stop_scheduler_.load()) break;
+
+                int64_t now = now_epoch_sec();
+                std::vector<MicroVM> snapshot;
+                {
+                    std::lock_guard<std::mutex> lock(mtx);
+                    snapshot.reserve(vms.size());
+                    for (const auto& [id, vm] : vms) snapshot.push_back(vm);
+                }
+
+                for (const auto& vm : snapshot) {
+                    if (stop_scheduler_.load()) break;
+                    int id = vm.id;
+
+                    if (vm.status == "hibernated") {
+                        if (vm.next_wake_epoch > 0 && now >= vm.next_wake_epoch) {
+                            int64_t next_wake = (vm.wake_every_mins > 0) ? (now + static_cast<int64_t>(vm.wake_every_mins) * 60) : 0;
+                            int64_t next_sleep = (vm.active_window_mins > 0) ? (now + static_cast<int64_t>(vm.active_window_mins) * 60) : 0;
+                            if (next_sleep == 0 && !vm.sleep_at.empty()) {
+                                next_sleep = compute_next_daily_epoch(vm.sleep_at, now);
+                            }
+                            {
+                                std::lock_guard<std::mutex> lock(mtx);
+                                auto it = vms.find(id);
+                                if (it != vms.end()) {
+                                    it->second.next_wake_epoch = next_wake;
+                                    it->second.next_sleep_epoch = next_sleep;
+                                }
+                            }
+                            db.update_schedule_epochs(id, next_wake, next_sleep);
+                            std::cout << "[Scheduler] Scheduled wake for VM " << id << " (" << vm.uuid << ")\n";
+                            wake_vm(id);
+                        }
+                        continue;
+                    }
+
+                    if (vm.status != "running") {
+                        std::lock_guard<std::mutex> lock(mtx);
+                        telemetry_.erase(id);
+                        continue;
+                    }
+
+                    auto [active_conns, last_proxy_ts] = get_vm_proxy_activity(id);
+
+                    // 1. Scheduled sleep (cron active window end or daily sleep curfew)
+                    if (vm.next_sleep_epoch > 0 && now >= vm.next_sleep_epoch && active_conns == 0) {
+                        int64_t next_sleep = (!vm.sleep_at.empty() && vm.wake_every_mins == 0)
+                            ? compute_next_daily_epoch(vm.sleep_at, now + 60)
+                            : 0;
+                        int64_t next_wake = vm.next_wake_epoch;
+                        {
+                            std::lock_guard<std::mutex> lock(mtx);
+                            auto it = vms.find(id);
+                            if (it != vms.end()) {
+                                it->second.next_sleep_epoch = next_sleep;
+                            }
+                            telemetry_.erase(id);
+                        }
+                        db.update_schedule_epochs(id, next_wake, next_sleep);
+                        std::cout << "[Scheduler] Scheduled hibernate for VM " << id << " (" << vm.uuid << ")\n";
+                        hibernate_vm(id);
+                        continue;
+                    }
+
+                    // 2. Idle detection (auto-hibernate when idle_timeout_mins > 0)
+                    if (vm.idle_timeout_mins > 0) {
+                        uint64_t cur_tap = read_tap_bytes(vm.tap_name);
+                        uint64_t cur_cpu = read_proc_cpu_ticks(vm.pid);
+                        bool should_hibernate = false;
+                        {
+                            std::lock_guard<std::mutex> lock(mtx);
+                            auto& t = telemetry_[id];
+                            if (t.idle_since == 0) {
+                                t.tap_bytes = cur_tap;
+                                t.cpu_ticks = cur_cpu;
+                                t.idle_since = now;
+                            } else {
+                                uint64_t tap_delta = (cur_tap >= t.tap_bytes) ? (cur_tap - t.tap_bytes) : 0;
+                                uint64_t cpu_delta = (cur_cpu >= t.cpu_ticks) ? (cur_cpu - t.cpu_ticks) : 0;
+                                t.tap_bytes = cur_tap;
+                                t.cpu_ticks = cur_cpu;
+
+                                bool proxy_busy = (active_conns > 0) || (last_proxy_ts > 0 && (now - last_proxy_ts) < 15);
+                                bool net_busy = tap_delta > 2048;   // > 2 KB in 15s (filters ARP/ICMP noise)
+                                bool cpu_busy = cpu_delta > 10;     // > ~100ms CPU in 15s (filters kernel idle ticks)
+
+                                if (proxy_busy || net_busy || cpu_busy) {
+                                    t.idle_since = now;
+                                } else if ((now - t.idle_since) >= static_cast<int64_t>(vm.idle_timeout_mins) * 60) {
+                                    should_hibernate = true;
+                                    telemetry_.erase(id);
+                                }
+                            }
+                        }
+                        if (should_hibernate) {
+                            std::cout << "[Idle Detector] VM " << id << " (" << vm.uuid << ") idle for "
+                                      << vm.idle_timeout_mins << "m -> hibernating\n";
+                            hibernate_vm(id);
+                        }
+                    }
+                }
+            }
+        });
+    }
+
+    void stop_scheduler_worker() {
+        {
+            std::lock_guard<std::mutex> cv_lock(scheduler_cv_mtx_);
+            stop_scheduler_.store(true);
+        }
+        scheduler_cv_.notify_all();
+        if (scheduler_thread_.joinable()) {
+            scheduler_thread_.join();
+        }
+    }
+
     VMManager(const std::string& db_path = config::get_db_path()) : db(db_path) {
         active_iface = get_default_interface();
         init_cryo_firewall_baseline(active_iface);
@@ -348,9 +591,11 @@ public:
         std::filesystem::create_directories(config::BASE_PATH + "/volumes");
         reconcile_state(); 
         start_reaper();
+        start_scheduler();
     }
 
     ~VMManager() {
+        stop_scheduler_worker();
         stop_reaper_worker();
     }
 
@@ -408,7 +653,35 @@ public:
     }
 
     // Configures Firecracker through API socket and boots guest Linux kernel
-    bool configure_and_start(int id, const std::string& kernel, const std::string& rootfs) {
+    bool configure_and_start(int id, const std::string& kernel, const std::string& rootfs, bool cleanup_on_fail = true) {
+        auto fail_boot = [&]() {
+            if (cleanup_on_fail) {
+                terminate_vm(id);
+            } else {
+                pid_t pid = 0;
+                {
+                    std::lock_guard<std::mutex> lock(mtx);
+                    auto it = vms.find(id);
+                    if (it != vms.end()) {
+                        pid = it->second.pid;
+                        it->second.pid = 0;
+                        it->second.status = "stopped";
+                        if (pid > 0) pid_to_slot.erase(pid);
+                        db.update_status(id, "stopped");
+                    }
+                }
+                if (pid > 0) {
+                    kill(pid, SIGKILL);
+                    int status = 0;
+                    for (int i = 0; i < 20; ++i) {
+                        if (waitpid(pid, &status, WNOHANG) > 0 || kill(pid, 0) != 0) break;
+                        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+                    }
+                }
+            }
+            return false;
+        };
+
         MicroVM vm;
         {
             std::lock_guard<std::mutex> lock(mtx);
@@ -420,16 +693,11 @@ public:
             vm = vms[id];
         }
 
-        bool ready = false;
-        for (int i = 0; i < 30; ++i) {
-            if (access(vm.socket_path.c_str(), F_OK) == 0) { ready = true; break; }
-            std::this_thread::sleep_for(std::chrono::milliseconds(50));
-        }
-        if (!ready) { terminate_vm(id); return false; }
+        if (!wait_for_socket(vm.socket_path, vm.pid)) return fail_boot();
 
-        std::string boot_args = "console=ttyS0 reboot=k panic=1 pci=off root=/dev/vda rw ip=" + vm.ip + "::" + vm.host_ip + ":255.255.255.252::eth0:off";
+        std::string boot_args = "console=ttyS0 quiet loglevel=1 random.trust_cpu=on reboot=k panic=1 pci=off root=/dev/vda rw ip=" + vm.ip + "::" + vm.host_ip + ":255.255.255.252::eth0:off";
         std::string boot_payload = "{\"kernel_image_path\": \"" + kernel + "\", \"boot_args\": \"" + boot_args + "\"}";
-        if (!send_firecracker_put(vm.socket_path, "/boot-source", boot_payload)) { terminate_vm(id); return false; }
+        if (!send_firecracker_put(vm.socket_path, "/boot-source", boot_payload)) return fail_boot();
 
         // 1. Create a unique rootfs copy for this VM
         std::filesystem::path base_path(rootfs);
@@ -439,8 +707,12 @@ public:
         try {
             if (!std::filesystem::exists(vm_rootfs)) {
                 std::cout << "[*] Cloning disk image for VM " << id << "...\n";
-                std::filesystem::copy(base_path, vm_rootfs);
-                if (vm.rootfs_gb >= 3) {
+                if (run_exec({"cp", "--reflink=auto", "--sparse=always", base_path.string(), vm_rootfs.string()}) != 0) {
+                    std::cerr << "[-] Failed to clone rootfs\n";
+                    return fail_boot();
+                }
+                uintmax_t target_bytes = static_cast<uintmax_t>(vm.rootfs_gb) * 1024ULL * 1024ULL * 1024ULL;
+                if (vm.rootfs_gb >= 3 && std::filesystem::file_size(vm_rootfs) < target_bytes) {
                     std::cout << "[*] Expanding rootfs to " << vm.rootfs_gb << "GB...\n";
                     run_exec({"truncate", "-s", std::to_string(vm.rootfs_gb) + "G", vm_rootfs.string()});
                     run_exec({"e2fsck", "-fy", vm_rootfs.string()}, true);
@@ -449,19 +721,24 @@ public:
             }
         } catch (const std::exception& e) {
             std::cerr << "[-] Failed to clone rootfs: " << e.what() << "\n";
-            terminate_vm(id);
-            return false;
+            return fail_boot();
         }
 
         // 2. Attach instance root disk
         std::string drive_payload = "{\"drive_id\": \"rootfs\", \"path_on_host\": \"" + vm_rootfs.string() + "\", \"is_root_device\": true, \"is_read_only\": false}";
-        if (!send_firecracker_put(vm.socket_path, "/drives/rootfs", drive_payload)) { terminate_vm(id); return false; }
+        if (!send_firecracker_put(vm.socket_path, "/drives/rootfs", drive_payload)) return fail_boot();
 
         // 3. Attach assigned Elastic Volumes
         auto all_vols = db.get_volumes(1, true);
         for (const auto& vol : all_vols) {
             if (vol.attached_vm_id == id) {
                 std::string vol_path = config::BASE_PATH + "/volumes/vol_" + std::to_string(vol.id) + ".ext4";
+                std::error_code vec;
+                if (!std::filesystem::exists(vol_path, vec)) {
+                    std::cerr << "[-] Skipping missing volume " << vol.id << " (" << vol_path << ")\n";
+                    db.remove_volume(vol.id);
+                    continue;
+                }
                 std::string vol_payload = "{\"drive_id\": \"vol_" + std::to_string(vol.id) + "\", \"path_on_host\": \"" + vol_path + "\", \"is_root_device\": false, \"is_read_only\": false}";
                 if (!send_firecracker_put(vm.socket_path, "/drives/vol_" + std::to_string(vol.id), vol_payload)) {
                     std::cerr << "[-] Failed to attach volume " << vol.id << " to VM " << id << "\n";
@@ -472,10 +749,10 @@ public:
         }
 
         std::string net_payload = "{\"iface_id\": \"eth0\", \"guest_mac\": \"" + vm.mac + "\", \"host_dev_name\": \"" + vm.tap_name + "\"}";
-        if (!send_firecracker_put(vm.socket_path, "/network-interfaces/eth0", net_payload)) { terminate_vm(id); return false; }
+        if (!send_firecracker_put(vm.socket_path, "/network-interfaces/eth0", net_payload)) return fail_boot();
 
         std::string machine_payload = "{\"vcpu_count\": " + std::to_string(vm.vcpus) + ", \"mem_size_mib\": " + std::to_string(vm.mem_mib) + "}";
-        if (!send_firecracker_put(vm.socket_path, "/machine-config", machine_payload)) { terminate_vm(id); return false; }
+        if (!send_firecracker_put(vm.socket_path, "/machine-config", machine_payload)) return fail_boot();
 
         {
             std::lock_guard<std::mutex> lock(mtx);
@@ -484,7 +761,7 @@ public:
             }
         }
 
-        if (!send_firecracker_put(vm.socket_path, "/actions", "{\"action_type\": \"InstanceStart\"}")) { terminate_vm(id); return false; }
+        if (!send_firecracker_put(vm.socket_path, "/actions", "{\"action_type\": \"InstanceStart\"}")) return fail_boot();
 
         { 
             std::lock_guard<std::mutex> lock(mtx);
@@ -492,6 +769,7 @@ public:
                 return false;
             }
             vms[id].status = "running";
+            telemetry_.erase(id);
             db.update_status(id, "running");
         }
         return true;
@@ -557,7 +835,7 @@ public:
             db.update_status(id, "booting");
         }
 
-        return configure_and_start(id, kernel, rootfs);
+        return configure_and_start(id, kernel, rootfs, false);
     }
 
     void terminate_vm(int id) {
@@ -676,33 +954,47 @@ public:
             pid_to_slot[pid] = id;
         }
 
-        bool ready = false;
-        for (int i = 0; i < 30; ++i) {
-            if (access(vm.socket_path.c_str(), F_OK) == 0) { ready = true; break; }
-            std::this_thread::sleep_for(std::chrono::milliseconds(50));
-        }
-        if (!ready) {
-            set_vm_status(id, "stopped");
+        auto fail_wake = [&]() {
+            if (pid > 0) {
+                kill(pid, SIGKILL);
+                int status = 0;
+                for (int i = 0; i < 20; ++i) {
+                    if (waitpid(pid, &status, WNOHANG) > 0 || kill(pid, 0) != 0) break;
+                    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+                }
+            }
+            {
+                std::lock_guard<std::mutex> lock(mtx);
+                if (pid > 0) pid_to_slot.erase(pid);
+                if (vms.find(id) != vms.end()) {
+                    vms[id].pid = 0;
+                    vms[id].status = "stopped";
+                }
+                db.update_status(id, "stopped");
+            }
             return false;
+        };
+
+        if (!wait_for_socket(vm.socket_path, pid)) {
+            return fail_wake();
         }
 
         // Load snapshot back into memory
         std::string load_payload = "{\"snapshot_path\": \"" + snap_path + "\", \"mem_file_path\": \"" + mem_path + "\"}";
         if (!send_firecracker_put(vm.socket_path, "/snapshot/load", load_payload)) {
             // If snapshot failed to load, mark stopped instead of destroying the VM
-            set_vm_status(id, "stopped");
-            return false;
+            return fail_wake();
         }
 
         // Resume VM execution
         if (!send_firecracker_patch(vm.socket_path, "/vm", "{\"state\": \"Resumed\"}")) {
-            set_vm_status(id, "stopped");
-            return false;
+            return fail_wake();
         }
 
         {
             std::lock_guard<std::mutex> lock(mtx);
             vms[id].status = "running";
+            telemetry_.erase(id);
             db.update_status(id, "running");
         }
         return true;
@@ -782,6 +1074,41 @@ public:
             return true;
         }
         return false;
+    }
+
+    bool update_vm_schedule(int id, int idle_timeout_mins, int wake_every_mins, int active_window_mins, const std::string& sleep_at) {
+        if (idle_timeout_mins < 0 || wake_every_mins < 0 || active_window_mins < 0) return false;
+        int64_t now = now_epoch_sec();
+        int64_t next_wake = 0;
+        int64_t next_sleep = 0;
+
+        {
+            std::lock_guard<std::mutex> lock(mtx);
+            auto it = vms.find(id);
+            if (it == vms.end()) return false;
+
+            if (wake_every_mins > 0) {
+                next_wake = now + static_cast<int64_t>(wake_every_mins) * 60;
+                if (it->second.status == "running" && active_window_mins > 0) {
+                    next_sleep = now + static_cast<int64_t>(active_window_mins) * 60;
+                }
+            }
+            if (next_sleep == 0 && !sleep_at.empty()) {
+                next_sleep = compute_next_daily_epoch(sleep_at, now);
+                if (next_sleep == 0) return false;
+            }
+
+            it->second.idle_timeout_mins = idle_timeout_mins;
+            it->second.wake_every_mins = wake_every_mins;
+            it->second.active_window_mins = active_window_mins;
+            it->second.sleep_at = sleep_at;
+            it->second.next_wake_epoch = next_wake;
+            it->second.next_sleep_epoch = next_sleep;
+            telemetry_.erase(id);
+        }
+
+        db.update_vm_schedule(id, idle_timeout_mins, wake_every_mins, active_window_mins, sleep_at, next_wake, next_sleep);
+        return true;
     }
 
     int get_vm_owner(int id) {

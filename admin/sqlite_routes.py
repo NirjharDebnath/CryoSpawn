@@ -129,7 +129,7 @@ def admin_delete_user(user_id):
 @sqlite_bp.route("/api/admin/quotas", methods=["GET"])
 @admin_required
 def admin_get_quotas():
-    return jsonify(get_resource_summary(get_db_path(), ROOT_DIR))
+    return jsonify(get_resource_summary(get_db_path(), ROOT_DIR, include_host_info=True))
 
 
 @sqlite_bp.route("/api/admin/quotas", methods=["PUT"])

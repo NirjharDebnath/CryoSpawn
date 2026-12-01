@@ -34,7 +34,7 @@
                 </div>
             </div>
 
-            <section class="bg-white rounded-2xl border border-sky-200 shadow-sm overflow-hidden">
+            <section class="bg-white rounded-2xl border border-sky-200 shadow-sm">
                 <div class="px-5 py-4 border-b border-sky-100 flex flex-wrap items-center justify-between gap-3">
                     <div id="vm-count-label" class="text-sm font-bold text-[#0c2238]">MicroVMs</div>
                     <form id="admin-spawn-form" class="flex flex-wrap items-center gap-2">
@@ -148,20 +148,52 @@
             } catch (_) {}
         }
 
+        let lastVmsRenderKey = '';
+
+        function isAdminVmUiBusy() {
+            if (document.querySelector('details.cryo-dropdown[open]')) return true;
+            const active = document.activeElement;
+            if (active && active.closest && active.closest('#admin-vm-tbody')) {
+                const tag = (active.tagName || '').toUpperCase();
+                if (tag === 'SELECT' || tag === 'TEXTAREA') return true;
+                if (tag === 'INPUT' && !['checkbox', 'radio', 'button', 'submit'].includes((active.type || '').toLowerCase())) return true;
+                if (active.closest('details.cryo-dropdown[open]')) return true;
+            }
+            return false;
+        }
+
         async function deleteAllVMs() {
             if (!confirm('PERMANENTLY DELETE ALL MicroVMs across ALL users?')) return;
-            await api('/api/admin/emergency/delete-all-vms', { method: 'POST' });
+            const r = await api('/api/admin/emergency/delete-all-vms', { method: 'POST' });
+            showAdminToast(r.ok ? 'All MicroVMs deleted.' : 'Failed to delete all VMs', r.ok ? 'success' : 'error');
+            lastVmsRenderKey = '';
             loadVMs();
         }
 
-        async function loadVMs() {
+        async function loadVMs(force = false) {
+            if (!force && isAdminVmUiBusy()) return;
             const r = await api('/api/admin/daemon-api/vms');
             const tbody = document.getElementById('admin-vm-tbody');
             if (!r.ok) {
-                tbody.innerHTML = `<tr><td colspan="5" class="px-4 py-6 text-center text-[#486581] italic">Daemon offline — start the C++ daemon on Overview.</td></tr>`;
+                const offKey = 'OFFLINE';
+                if (force || lastVmsRenderKey !== offKey) {
+                    tbody.innerHTML = `<tr><td colspan="5" class="px-4 py-6 text-center text-[#486581] italic">Daemon offline — start the C++ daemon on Overview.</td></tr>`;
+                    lastVmsRenderKey = offKey;
+                }
                 return;
             }
             const vms = await r.json();
+            window.latestAdminVms = vms;
+            const expandedArr = Array.from(expandedGraphs).sort();
+            const renderKey = JSON.stringify({
+                vms,
+                expandedArr,
+                metricsEnabled,
+                latestMetrics: metricsEnabled ? latestMetrics : null,
+            });
+            if (!force && renderKey === lastVmsRenderKey) return;
+            lastVmsRenderKey = renderKey;
+
             document.getElementById('vm-count-label').textContent = `MicroVMs (${vms.length})`;
             if (!vms.length) {
                 tbody.innerHTML = `<tr><td colspan="5" class="px-4 py-6 text-center text-[#486581] italic">No MicroVMs deployed across any user.</td></tr>`;
@@ -203,6 +235,14 @@
                     ? `<div class="mt-1.5"><a href="https://cryo-${esc(hex)}.${esc(adminPublicDomain)}" target="_blank" rel="noopener" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-[10px] font-mono font-semibold"><span>🌐</span><span>https://cryo-${esc(hex)}.${esc(adminPublicDomain)}</span><span>↗</span></a></div>`
                     : '';
 
+                const schedParts = [];
+                if ((vm.idle_timeout_mins || 0) > 0) schedParts.push(`Idle ${vm.idle_timeout_mins}m`);
+                if ((vm.wake_every_mins || 0) > 0 && (vm.active_window_mins || 0) > 0) schedParts.push(`Cron ${vm.active_window_mins}m/${vm.wake_every_mins}m`);
+                if (vm.sleep_at) schedParts.push(`Sleep ${esc(vm.sleep_at)}`);
+                const scheduleBadge = schedParts.length > 0
+                    ? `<div><button type="button" onclick="openAdminScheduleModal('${esc(vm.uuid)}')" class="mt-1 inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-sky-50 text-sky-700 border border-sky-200 hover:bg-sky-100">${schedParts.join(' · ')}</button></div>`
+                    : '';
+
                 return `
                 <tr class="hover:bg-sky-50/40">
                     <td class="px-4 py-3">
@@ -210,7 +250,7 @@
                         <div class="text-[11px] text-[#486581]">Owner #${vm.owner_id} &bull; Project: ${esc(vm.project)}</div>
                         ${httpPill}
                     </td>
-                    <td class="px-4 py-3 font-semibold">${esc(vm.status)}</td>
+                    <td class="px-4 py-3 font-semibold">${esc(vm.status)}${scheduleBadge}</td>
                     <td class="px-4 py-3 font-mono">${esc(vm.ip)}</td>
                     <td class="px-4 py-3 space-x-2">
                         <label><input type="checkbox" ${vm.ssh_exposed ? 'checked' : ''} onchange="togglePort('${esc(vm.uuid)}', this.checked, ${!!vm.http_exposed}, ${!!vm.https_exposed})"> SSH</label>
@@ -230,6 +270,7 @@
                                     ${vm.status === 'running'
                                         ? `<button type="button" onclick="vmPost('${esc(vm.uuid)}', 'hibernate')" class="cryo-menu-item">Hibernate VM</button>`
                                         : `<button type="button" onclick="vmPost('${esc(vm.uuid)}', 'wake')" class="cryo-menu-item">Wake VM</button>`}
+                                    <button type="button" onclick="openAdminScheduleModal('${esc(vm.uuid)}')" class="cryo-menu-item">Sleep &amp; Cron Schedule</button>
                                     <button type="button" onclick="vmPost('${esc(vm.uuid)}', 'restart')" class="cryo-menu-item">Restart VM</button>
                                     <div class="cryo-menu-divider"></div>
                                     <button type="button" onclick="vmDelete('${esc(vm.uuid)}')" class="cryo-menu-item cryo-menu-danger">Delete VM</button>
@@ -243,26 +284,36 @@
         }
 
         async function vmPost(uuid, act) {
-            await api(`/api/admin/daemon-api/vms/${encodeURIComponent(uuid)}/${act}`, { method: 'POST' });
-            loadVMs();
+            const r = await api(`/api/admin/daemon-api/vms/${encodeURIComponent(uuid)}/${act}`, { method: 'POST' });
+            const d = await r.json().catch(() => ({}));
+            if (!r.ok) showAdminToast(d.error || `VM ${act} failed`, 'error');
+            else showAdminToast(`VM ${act} succeeded.`, 'success');
+            loadVMs(true);
         }
         async function vmDelete(uuid) {
             if (!confirm(`Delete ${uuid}?`)) return;
-            await api(`/api/admin/daemon-api/vms/${encodeURIComponent(uuid)}`, { method: 'DELETE' });
-            loadVMs();
+            const r = await api(`/api/admin/daemon-api/vms/${encodeURIComponent(uuid)}`, { method: 'DELETE' });
+            const d = await r.json().catch(() => ({}));
+            if (!r.ok) showAdminToast(d.error || 'Delete failed', 'error');
+            else showAdminToast(`Deleted ${uuid}.`, 'success');
+            loadVMs(true);
         }
         async function togglePort(uuid, ssh, http, https) {
-            await api(`/api/admin/daemon-api/vms/${encodeURIComponent(uuid)}/ports`, {
+            const r = await api(`/api/admin/daemon-api/vms/${encodeURIComponent(uuid)}/ports`, {
                 method: 'PATCH',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ ssh_exposed: ssh, http_exposed: http, https_exposed: https })
             });
-            loadVMs();
+            if (!r.ok) {
+                const d = await r.json().catch(() => ({}));
+                showAdminToast(d.error || 'Port update failed', 'error');
+            }
+            loadVMs(true);
         }
 
         document.getElementById('admin-spawn-form').addEventListener('submit', async (e) => {
             e.preventDefault();
-            await api('/api/admin/daemon-api/vms', {
+            const r = await api('/api/admin/daemon-api/vms', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -273,12 +324,117 @@
                     expose_http: document.getElementById('sp-http').checked
                 })
             });
+            const d = await r.json().catch(() => ({}));
+            if (!r.ok) {
+                showAdminToast(d.error || 'Failed to deploy VM', 'error');
+                return;
+            }
             document.getElementById('sp-name').value = '';
-            loadVMs();
+            showAdminToast('MicroVM deployed.', 'success');
+            loadVMs(true);
         });
 
         loadVMs();
         setInterval(loadVMs, 3000);
+
+        function updateAdminSchedPreview() {
+            const w = parseInt(document.getElementById('adm-sched-wake').value || '0', 10);
+            const a = parseInt(document.getElementById('adm-sched-active').value || '0', 10);
+            const p = document.getElementById('adm-sched-preview');
+            if (w > 0 && a > 0) {
+                p.textContent = `Wakes every ${w}m, stays active ${a}m, then sleeps ${Math.max(0, w - a)}m.`;
+                p.classList.remove('hidden');
+            } else {
+                p.classList.add('hidden');
+            }
+        }
+        function openAdminScheduleModal(uuid) {
+            const vm = (window.latestAdminVms || []).find(v => v.uuid === uuid);
+            if (!vm) return;
+            document.getElementById('adm-sched-uuid').value = uuid;
+            document.getElementById('adm-sched-label').textContent = `${vm.name} (${vm.uuid})`;
+            document.getElementById('adm-sched-idle').value = vm.idle_timeout_mins || 0;
+            document.getElementById('adm-sched-wake').value = vm.wake_every_mins || 0;
+            document.getElementById('adm-sched-active').value = vm.active_window_mins || 0;
+            document.getElementById('adm-sched-sleep').value = vm.sleep_at || '';
+            document.getElementById('adm-sched-wake').oninput = updateAdminSchedPreview;
+            document.getElementById('adm-sched-active').oninput = updateAdminSchedPreview;
+            updateAdminSchedPreview();
+            document.getElementById('admin-schedule-modal').classList.remove('hidden');
+        }
+        function closeAdminScheduleModal() {
+            document.getElementById('admin-schedule-modal').classList.add('hidden');
+        }
+        function clearAdminSchedule() {
+            document.getElementById('adm-sched-idle').value = 0;
+            document.getElementById('adm-sched-wake').value = 0;
+            document.getElementById('adm-sched-active').value = 0;
+            document.getElementById('adm-sched-sleep').value = '';
+            updateAdminSchedPreview();
+        }
+        async function saveAdminSchedule(e) {
+            e.preventDefault();
+            const uuid = document.getElementById('adm-sched-uuid').value;
+            const r = await api(`/api/admin/daemon-api/vms/${encodeURIComponent(uuid)}/schedule`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    idle_timeout_mins: parseInt(document.getElementById('adm-sched-idle').value || '0', 10) || 0,
+                    wake_every_mins: parseInt(document.getElementById('adm-sched-wake').value || '0', 10) || 0,
+                    active_window_mins: parseInt(document.getElementById('adm-sched-active').value || '0', 10) || 0,
+                    sleep_at: (document.getElementById('adm-sched-sleep').value || '').trim()
+                })
+            });
+            const d = await r.json().catch(() => ({}));
+            if (!r.ok) {
+                showAdminToast(d.error || 'Failed to save schedule', 'error');
+                return;
+            }
+            closeAdminScheduleModal();
+            showAdminToast('Schedule updated.', 'success');
+            loadVMs(true);
+        }
     </script>
+
+    <div id="admin-schedule-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-md overflow-hidden">
+            <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
+                <div>
+                    <h3 class="text-sm font-semibold text-slate-800">Sleep &amp; Cron Schedule</h3>
+                    <p id="adm-sched-label" class="text-xs text-slate-500 mt-0.5"></p>
+                </div>
+                <button type="button" onclick="closeAdminScheduleModal()" class="text-slate-400 hover:text-slate-600 text-lg leading-none px-1">&times;</button>
+            </div>
+            <form onsubmit="saveAdminSchedule(event)" class="p-5 space-y-4">
+                <input type="hidden" id="adm-sched-uuid">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Auto-Hibernate When Idle (minutes)</label>
+                    <input type="number" id="adm-sched-idle" min="0" placeholder="0 (disabled)" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
+                </div>
+                <div class="grid grid-cols-2 gap-3 pt-1 border-t border-slate-100">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Cron Wake Every (mins)</label>
+                        <input type="number" id="adm-sched-wake" min="0" placeholder="0 (off)" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Stay Active For (mins)</label>
+                        <input type="number" id="adm-sched-active" min="0" placeholder="0 (off)" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
+                    </div>
+                </div>
+                <p id="adm-sched-preview" class="text-[11px] text-sky-700 bg-sky-50 border border-sky-100 rounded-lg px-3 py-2 hidden"></p>
+                <div class="pt-1 border-t border-slate-100">
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Daily Sleep Time (optional)</label>
+                    <input type="time" id="adm-sched-sleep" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
+                </div>
+                <div class="flex items-center justify-between pt-2 border-t border-slate-100">
+                    <button type="button" onclick="clearAdminSchedule()" class="text-xs font-medium text-slate-500 hover:text-rose-600">Clear All</button>
+                    <div class="flex items-center gap-2">
+                        <button type="button" onclick="closeAdminScheduleModal()" class="px-3 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-100">Cancel</button>
+                        <button type="submit" class="px-4 py-1.5 rounded-lg text-xs font-semibold bg-sky-600 hover:bg-sky-700 text-white">Save Schedule</button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
 </body>
 </html>

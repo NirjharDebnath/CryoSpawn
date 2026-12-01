@@ -61,7 +61,15 @@ def get_kernel_path() -> str:
                     return candidate
         except OSError:
             pass
-    return os.path.join(get_kernel_dir(), "ubuntu-vmlinux.bin")
+    default_k = os.path.join(get_kernel_dir(), "ubuntu-vmlinux.bin")
+    if os.path.isfile(default_k):
+        return default_k
+    kdir = get_kernel_dir()
+    if os.path.isdir(kdir):
+        for fname in sorted(os.listdir(kdir)):
+            if not fname.startswith(".") and os.path.isfile(os.path.join(kdir, fname)):
+                return os.path.join(kdir, fname)
+    return default_k
 
 
 def set_active_kernel_name(name: str) -> str:
@@ -105,7 +113,15 @@ def get_active_rootfs_path() -> str:
                     return candidate
         except OSError:
             pass
-    return os.path.join(get_rootfs_dir(), "ubuntu-rootfs.ext4")
+    default_rf = os.path.join(get_rootfs_dir(), "ubuntu-rootfs.ext4")
+    if os.path.isfile(default_rf):
+        return default_rf
+    rdir = get_rootfs_dir()
+    if os.path.isdir(rdir):
+        for fname in sorted(os.listdir(rdir)):
+            if ROOTFS_NAME_RE.match(fname) and os.path.isfile(os.path.join(rdir, fname)):
+                return os.path.join(rdir, fname)
+    return default_rf
 
 
 def set_active_rootfs_name(name: str) -> str:
