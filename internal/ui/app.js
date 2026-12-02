@@ -611,9 +611,8 @@ function renderTable(vms) {
         `;
 
         const schedParts = [];
-        if ((vm.idle_timeout_mins || 0) > 0) schedParts.push(`Idle ${vm.idle_timeout_mins}m`);
-        if ((vm.wake_every_mins || 0) > 0 && (vm.active_window_mins || 0) > 0) schedParts.push(`Cron ${vm.active_window_mins}m/${vm.wake_every_mins}m`);
-        if (vm.sleep_at) schedParts.push(`Sleep ${escapeHtml(vm.sleep_at)}`);
+        if (vm.wake_cron) schedParts.push(`Wake: ${escapeHtml(vm.wake_cron)}`);
+        if (vm.sleep_cron) schedParts.push(`Sleep: ${escapeHtml(vm.sleep_cron)}`);
         const scheduleBadge = schedParts.length > 0
             ? `<button type="button" onclick="openScheduleModal('${safeJsUuid}')" class="mt-1.5 inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-sky-50 text-sky-700 border border-sky-200 hover:bg-sky-100">${schedParts.join(' · ')}</button>`
             : '';
@@ -1212,20 +1211,6 @@ async function hibernateVM(uuid) {
     }
 }
 
-function updateSchedulePreview() {
-    const wakeEvery = parseInt(document.getElementById('sched-wake-every').value || '0', 10);
-    const activeWin = parseInt(document.getElementById('sched-active-win').value || '0', 10);
-    const preview = document.getElementById('sched-cron-preview');
-    if (!preview) return;
-    if (wakeEvery > 0 && activeWin > 0) {
-        const sleepMins = Math.max(0, wakeEvery - activeWin);
-        preview.textContent = `Wakes every ${wakeEvery}m, stays active ${activeWin}m, then sleeps ${sleepMins}m.`;
-        preview.classList.remove('hidden');
-    } else {
-        preview.classList.add('hidden');
-    }
-}
-
 function ensureScheduleModal() {
     if (document.getElementById('schedule-modal')) return;
     const modal = document.createElement('div');
@@ -1243,25 +1228,14 @@ function ensureScheduleModal() {
             <form id="schedule-form" onsubmit="saveVMSchedule(event)" class="p-5 space-y-4">
                 <input type="hidden" id="sched-vm-uuid">
                 <div>
-                    <label class="block text-xs font-semibold text-slate-700 mb-1">Auto-Hibernate When Idle (minutes)</label>
-                    <input type="number" id="sched-idle-mins" min="0" placeholder="0 (disabled)" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500">
-                    <p class="text-[11px] text-slate-400 mt-1">Sleeps only when Console/SSH/HTTP proxies, network, and CPU are all quiet. Set 0 to disable.</p>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Wake Cron <span class="font-normal text-slate-400">(min hour dom mon dow)</span></label>
+                    <input type="text" id="sched-wake-cron" placeholder="e.g. 28,58 * * * *" class="w-full font-mono border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500">
+                    <p class="text-[11px] text-slate-400 mt-1">Wakes the VM on this cron schedule (leave blank to disable).</p>
                 </div>
-                <div class="grid grid-cols-2 gap-3 pt-1 border-t border-slate-100">
-                    <div>
-                        <label class="block text-xs font-semibold text-slate-700 mb-1">Cron Wake Every (mins)</label>
-                        <input type="number" id="sched-wake-every" min="0" placeholder="0 (off)" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500">
-                    </div>
-                    <div>
-                        <label class="block text-xs font-semibold text-slate-700 mb-1">Stay Active For (mins)</label>
-                        <input type="number" id="sched-active-win" min="0" placeholder="0 (off)" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500">
-                    </div>
-                </div>
-                <p id="sched-cron-preview" class="text-[11px] text-sky-700 bg-sky-50 border border-sky-100 rounded-lg px-3 py-2 hidden"></p>
-                <div class="pt-1 border-t border-slate-100">
-                    <label class="block text-xs font-semibold text-slate-700 mb-1">Daily Sleep Time (optional)</label>
-                    <input type="time" id="sched-sleep-at" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500">
-                    <p class="text-[11px] text-slate-400 mt-1">Automatically hibernates at this local time every day if no proxy session is open.</p>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Sleep Cron <span class="font-normal text-slate-400">(min hour dom mon dow)</span></label>
+                    <input type="text" id="sched-sleep-cron" placeholder="e.g. 2,32 * * * * or 0 23 * * *" class="w-full font-mono border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500">
+                    <p class="text-[11px] text-slate-400 mt-1">Hibernates the VM on this cron schedule when no proxy session is open.</p>
                 </div>
                 <div class="flex items-center justify-between pt-2 border-t border-slate-100">
                     <button type="button" onclick="clearVMSchedule()" class="text-xs font-medium text-slate-500 hover:text-rose-600">Clear All</button>
@@ -1282,13 +1256,8 @@ function openScheduleModal(uuid) {
     if (!vm) return;
     document.getElementById('sched-vm-uuid').value = uuid;
     document.getElementById('sched-vm-label').textContent = `${vm.name || uuid} (${vm.ip})`;
-    document.getElementById('sched-idle-mins').value = vm.idle_timeout_mins || 0;
-    document.getElementById('sched-wake-every').value = vm.wake_every_mins || 0;
-    document.getElementById('sched-active-win').value = vm.active_window_mins || 0;
-    document.getElementById('sched-sleep-at').value = vm.sleep_at || '';
-    document.getElementById('sched-wake-every').oninput = updateSchedulePreview;
-    document.getElementById('sched-active-win').oninput = updateSchedulePreview;
-    updateSchedulePreview();
+    document.getElementById('sched-wake-cron').value = vm.wake_cron || '';
+    document.getElementById('sched-sleep-cron').value = vm.sleep_cron || '';
     document.getElementById('schedule-modal').classList.remove('hidden');
 }
 
@@ -1297,21 +1266,16 @@ function closeScheduleModal() {
 }
 
 function clearVMSchedule() {
-    document.getElementById('sched-idle-mins').value = 0;
-    document.getElementById('sched-wake-every').value = 0;
-    document.getElementById('sched-active-win').value = 0;
-    document.getElementById('sched-sleep-at').value = '';
-    updateSchedulePreview();
+    document.getElementById('sched-wake-cron').value = '';
+    document.getElementById('sched-sleep-cron').value = '';
 }
 
 async function saveVMSchedule(e) {
     e.preventDefault();
     const uuid = document.getElementById('sched-vm-uuid').value;
     const payload = {
-        idle_timeout_mins: parseInt(document.getElementById('sched-idle-mins').value || '0', 10) || 0,
-        wake_every_mins: parseInt(document.getElementById('sched-wake-every').value || '0', 10) || 0,
-        active_window_mins: parseInt(document.getElementById('sched-active-win').value || '0', 10) || 0,
-        sleep_at: (document.getElementById('sched-sleep-at').value || '').trim()
+        wake_cron: (document.getElementById('sched-wake-cron').value || '').trim(),
+        sleep_cron: (document.getElementById('sched-sleep-cron').value || '').trim()
     };
     try {
         const res = await fetch(`${API_URL}/${encodeURIComponent(uuid)}/schedule`, {
@@ -1601,10 +1565,13 @@ if (rootfsGb && rootfsDisplay) {
     rootfsGb.addEventListener('input', (e) => rootfsDisplay.textContent = e.target.value + ' GB');
 }
 
-let activeConsoleTerm = null;
-let activeConsoleFit = null;
-let activeConsoleWs = null;
-let activeConsoleUuid = '';
+let consoleTabs = [];
+let activeConsoleTabId = null;
+let consoleResizeBound = false;
+
+function getActiveConsoleTab() {
+    return consoleTabs.find(t => t.id === activeConsoleTabId) || null;
+}
 
 function setConsoleModalStatus(label, tone) {
     const el = document.getElementById('console-modal-status');
@@ -1618,41 +1585,104 @@ function setConsoleModalStatus(label, tone) {
     el.textContent = label;
 }
 
-function connectConsoleSocket(uuid) {
-    if (!activeConsoleTerm || !uuid) return;
-    if (activeConsoleWs) {
-        try { activeConsoleWs.close(); } catch (_) {}
-        activeConsoleWs = null;
+function ensureConsoleTabBar(container) {
+    let bar = document.getElementById('console-tab-bar');
+    if (!bar && container && container.parentNode) {
+        bar = document.createElement('div');
+        bar.id = 'console-tab-bar';
+        bar.className = 'flex items-center gap-1.5 px-3 py-1.5 bg-[#09121e] border-b border-sky-900/60 overflow-x-auto shrink-0';
+        container.parentNode.insertBefore(bar, container);
+        container.innerHTML = '';
     }
-    setConsoleModalStatus('Connecting...', 'connecting');
-    activeConsoleTerm.writeln(`\x1b[36m[*] Opening console to ${uuid}...\x1b[0m`);
+    return bar;
+}
+
+function renderConsoleTabBar() {
+    const bar = document.getElementById('console-tab-bar');
+    if (!bar) return;
+    const tabsHtml = consoleTabs.map(t => {
+        const isActive = t.id === activeConsoleTabId;
+        const cls = isActive
+            ? 'bg-sky-900/70 text-white border-sky-500/70'
+            : 'bg-slate-900/60 text-slate-300 border-slate-700/60 hover:bg-slate-800/80';
+        return `<div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-xs font-medium shrink-0 cursor-pointer ${cls}" onclick="selectConsoleTab('${t.id}')">
+            <span class="font-mono text-sky-400">&gt;_</span>
+            <span>${escapeHtml(t.name)} <span class="text-slate-400">· ${escapeHtml(t.session)}</span></span>
+            <button type="button" onclick="event.stopPropagation(); closeConsoleTab('${t.id}')" class="ml-1 text-slate-400 hover:text-rose-300 leading-none">&times;</button>
+        </div>`;
+    }).join('');
+    const newBtn = consoleTabs.length > 0
+        ? `<button type="button" onclick="newConsoleTab()" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-dashed border-sky-700/70 text-sky-300 hover:bg-sky-900/40 text-xs font-semibold shrink-0">+ New Tab</button>`
+        : '';
+    bar.innerHTML = tabsHtml + newBtn;
+}
+
+function selectConsoleTab(tabId) {
+    const tab = consoleTabs.find(t => t.id === tabId);
+    if (!tab) return;
+    activeConsoleTabId = tabId;
+    for (const t of consoleTabs) {
+        if (t.el) t.el.classList.toggle('hidden', t.id !== tabId);
+    }
+    const titleEl = document.getElementById('console-modal-title');
+    const uuidEl = document.getElementById('console-modal-uuid');
+    const popoutEl = document.getElementById('console-modal-popout');
+    if (titleEl) titleEl.textContent = `${tab.name} (${tab.session})`;
+    if (uuidEl) uuidEl.textContent = tab.uuid;
+    if (popoutEl) popoutEl.href = `/console/${encodeURIComponent(tab.uuid)}`;
+    setConsoleModalStatus(tab.statusLabel || 'Disconnected', tab.statusTone || 'disconnected');
+    renderConsoleTabBar();
+    if (!tab.ws || (tab.ws.readyState !== WebSocket.OPEN && tab.ws.readyState !== WebSocket.CONNECTING)) {
+        connectConsoleTab(tab);
+    }
+    if (tab.fit) setTimeout(() => tab.fit.fit(), 20);
+    if (tab.term) tab.term.focus();
+}
+
+function connectConsoleTab(tab) {
+    if (!tab || !tab.term) return;
+    if (tab.ws) {
+        try { tab.ws.close(); } catch (_) {}
+        tab.ws = null;
+    }
+    tab.statusLabel = 'Connecting...';
+    tab.statusTone = 'connecting';
+    if (tab.id === activeConsoleTabId) setConsoleModalStatus(tab.statusLabel, tab.statusTone);
+    tab.term.writeln(`\x1b[36m[*] Attaching to ${tab.name} [${tab.session}]...\x1b[0m`);
 
     const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const ws = new WebSocket(`${proto}//${window.location.host}/ws/console/${encodeURIComponent(uuid)}`);
-    activeConsoleWs = ws;
+    const ws = new WebSocket(`${proto}//${window.location.host}/ws/console/${encodeURIComponent(tab.uuid)}?session=${encodeURIComponent(tab.session)}`);
+    tab.ws = ws;
 
     ws.onopen = () => {
-        setConsoleModalStatus('Connected', 'connected');
-        if (activeConsoleFit) activeConsoleFit.fit();
-        ws.send(JSON.stringify({ type: 'resize', cols: activeConsoleTerm.cols, rows: activeConsoleTerm.rows }));
-        activeConsoleTerm.focus();
+        tab.statusLabel = 'Connected';
+        tab.statusTone = 'connected';
+        if (tab.id === activeConsoleTabId) setConsoleModalStatus(tab.statusLabel, tab.statusTone);
+        if (tab.fit) tab.fit.fit();
+        ws.send(JSON.stringify({ type: 'resize', cols: tab.term.cols, rows: tab.term.rows }));
+        if (tab.id === activeConsoleTabId) tab.term.focus();
     };
     ws.onmessage = (evt) => {
-        if (activeConsoleTerm) activeConsoleTerm.write(evt.data);
+        if (tab.term) tab.term.write(evt.data);
     };
     ws.onclose = () => {
-        if (activeConsoleWs === ws) {
-            setConsoleModalStatus('Disconnected', 'disconnected');
-            if (activeConsoleTerm) activeConsoleTerm.writeln('\r\n\x1b[33m[!] Session closed.\x1b[0m');
+        if (tab.ws === ws) {
+            tab.ws = null;
+            tab.statusLabel = 'Disconnected';
+            tab.statusTone = 'disconnected';
+            if (tab.id === activeConsoleTabId) setConsoleModalStatus(tab.statusLabel, tab.statusTone);
+            if (tab.term) tab.term.writeln('\r\n\x1b[33m[!] Session detached (tmux keeps running in VM).\x1b[0m');
         }
     };
     ws.onerror = () => {
-        setConsoleModalStatus('Error', 'disconnected');
-        if (activeConsoleTerm) activeConsoleTerm.writeln('\r\n\x1b[31m[-] WebSocket error.\x1b[0m');
+        tab.statusLabel = 'Error';
+        tab.statusTone = 'disconnected';
+        if (tab.id === activeConsoleTabId) setConsoleModalStatus(tab.statusLabel, tab.statusTone);
+        if (tab.term) tab.term.writeln('\r\n\x1b[31m[-] WebSocket error.\x1b[0m');
     };
 }
 
-function openConsole(uuid, name) {
+function openConsole(uuid, name, session = 'main') {
     const modal = document.getElementById('console-modal');
     const container = document.getElementById('console-terminal');
     if (!modal || !container || typeof Terminal === 'undefined') {
@@ -1660,65 +1690,110 @@ function openConsole(uuid, name) {
         return;
     }
 
-    activeConsoleUuid = uuid;
-    const titleEl = document.getElementById('console-modal-title');
-    const uuidEl = document.getElementById('console-modal-uuid');
-    const popoutEl = document.getElementById('console-modal-popout');
-    if (titleEl) titleEl.textContent = name || uuid;
-    if (uuidEl) uuidEl.textContent = uuid;
-    if (popoutEl) popoutEl.href = `/console/${encodeURIComponent(uuid)}`;
-
+    ensureConsoleTabBar(container);
     modal.classList.remove('hidden');
 
-    if (!activeConsoleTerm) {
-        activeConsoleTerm = new Terminal({
-            cursorBlink: true,
-            fontSize: 13,
-            fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
-            theme: { background: '#0c1624', foreground: '#e2e8f0', cursor: '#38bdf8' }
+    if (!consoleResizeBound && typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+        consoleResizeBound = true;
+        window.addEventListener('resize', () => {
+            const cur = getActiveConsoleTab();
+            if (cur && cur.fit && !modal.classList.contains('hidden')) cur.fit.fit();
         });
-        if (typeof FitAddon !== 'undefined' && FitAddon.FitAddon) {
-            activeConsoleFit = new FitAddon.FitAddon();
-            activeConsoleTerm.loadAddon(activeConsoleFit);
-        }
-        activeConsoleTerm.open(container);
-        activeConsoleTerm.onData((data) => {
-            if (activeConsoleWs && activeConsoleWs.readyState === WebSocket.OPEN) {
-                activeConsoleWs.send(JSON.stringify({ type: 'input', data }));
-            }
-        });
-        activeConsoleTerm.onResize(({ cols, rows }) => {
-            if (activeConsoleWs && activeConsoleWs.readyState === WebSocket.OPEN) {
-                activeConsoleWs.send(JSON.stringify({ type: 'resize', cols, rows }));
-            }
-        });
-        if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
-            window.addEventListener('resize', () => {
-                if (activeConsoleFit && !modal.classList.contains('hidden')) {
-                    activeConsoleFit.fit();
-                }
-            });
-        }
-    } else {
-        activeConsoleTerm.reset();
     }
 
-    if (activeConsoleFit) {
-        setTimeout(() => activeConsoleFit.fit(), 30);
+    let tab = consoleTabs.find(t => t.uuid === uuid && t.session === session);
+    if (tab) {
+        selectConsoleTab(tab.id);
+        if (!tab.ws || tab.ws.readyState !== WebSocket.OPEN) {
+            connectConsoleTab(tab);
+        }
+        return;
     }
-    connectConsoleSocket(uuid);
+
+    const tabEl = document.createElement('div');
+    tabEl.className = 'w-full h-full';
+    container.appendChild(tabEl);
+
+    const term = new Terminal({
+        cursorBlink: true,
+        fontSize: 13,
+        fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
+        theme: { background: '#0c1624', foreground: '#e2e8f0', cursor: '#38bdf8' }
+    });
+    let fit = null;
+    if (typeof FitAddon !== 'undefined' && FitAddon.FitAddon) {
+        fit = new FitAddon.FitAddon();
+        term.loadAddon(fit);
+    }
+    term.open(tabEl);
+
+    tab = {
+        id: `${uuid}::${session}`,
+        uuid,
+        name: name || uuid,
+        session,
+        term,
+        fit,
+        ws: null,
+        el: tabEl,
+        statusLabel: 'Connecting...',
+        statusTone: 'connecting'
+    };
+
+    term.onData((data) => {
+        if (tab.ws && tab.ws.readyState === WebSocket.OPEN) {
+            tab.ws.send(JSON.stringify({ type: 'input', data }));
+        }
+    });
+    term.onResize(({ cols, rows }) => {
+        if (tab.ws && tab.ws.readyState === WebSocket.OPEN) {
+            tab.ws.send(JSON.stringify({ type: 'resize', cols, rows }));
+        }
+    });
+
+    consoleTabs.push(tab);
+    selectConsoleTab(tab.id);
+    connectConsoleTab(tab);
+}
+
+function newConsoleTab() {
+    const cur = getActiveConsoleTab();
+    if (!cur) return;
+    let idx = 2;
+    while (consoleTabs.some(t => t.uuid === cur.uuid && t.session === `tab-${idx}`)) idx++;
+    openConsole(cur.uuid, cur.name, `tab-${idx}`);
+}
+
+function closeConsoleTab(tabId) {
+    const idx = consoleTabs.findIndex(t => t.id === tabId);
+    if (idx < 0) return;
+    const [tab] = consoleTabs.splice(idx, 1);
+    if (tab.ws) { try { tab.ws.close(); } catch (_) {} }
+    if (tab.term) { try { tab.term.dispose(); } catch (_) {} }
+    if (tab.el && tab.el.parentNode) tab.el.parentNode.removeChild(tab.el);
+    if (consoleTabs.length === 0) {
+        activeConsoleTabId = null;
+        renderConsoleTabBar();
+        closeConsoleModal();
+        return;
+    }
+    const nextTab = consoleTabs[Math.max(0, idx - 1)];
+    selectConsoleTab(nextTab.id);
 }
 
 function reconnectConsole() {
-    if (activeConsoleUuid) connectConsoleSocket(activeConsoleUuid);
+    const cur = getActiveConsoleTab();
+    if (cur) connectConsoleTab(cur);
 }
 
 function closeConsoleModal() {
     const modal = document.getElementById('console-modal');
     if (modal) modal.classList.add('hidden');
-    if (activeConsoleWs) {
-        try { activeConsoleWs.close(); } catch (_) {}
-        activeConsoleWs = null;
+    for (const t of consoleTabs) {
+        if (t.ws) {
+            try { t.ws.close(); } catch (_) {}
+            t.ws = null;
+        }
     }
 }
 
@@ -1730,4 +1805,92 @@ if (typeof document !== 'undefined' && typeof document.addEventListener === 'fun
         }
     });
 }
+
+(function initAlpineAtmosphere() {
+    if (typeof document === 'undefined' || !document.head || !document.body) return;
+    if (!document.querySelector('link[rel="icon"]')) {
+        const link = document.createElement('link');
+        link.rel = 'icon';
+        link.type = 'image/svg+xml';
+        link.href = '/favicon.svg';
+        document.head.appendChild(link);
+    }
+    if (document.getElementById('cryo-alpine-backdrop')) return;
+
+    const backdrop = document.createElement('div');
+    backdrop.id = 'cryo-alpine-backdrop';
+    backdrop.setAttribute('aria-hidden', 'true');
+    backdrop.style.cssText = 'position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden;background:linear-gradient(180deg,#f3f8fc 0%,#e9f3fa 55%,#edf6f1 100%);';
+    backdrop.innerHTML = `
+        <svg viewBox="0 0 1440 320" preserveAspectRatio="none" style="position:absolute;bottom:0;left:0;width:100%;height:34vh;min-height:190px;opacity:0.42;">
+            <!-- Distant misty alpine peaks -->
+            <path d="M0,260 L140,145 L260,210 L420,95 L590,205 L760,115 L930,215 L1110,105 L1280,195 L1440,130 L1440,320 L0,320 Z" fill="#cbdbe9"/>
+            <!-- Snow caps -->
+            <path d="M420,95 L370,135 L402,130 L420,148 L442,130 L472,138 Z" fill="#ffffff" opacity="0.85"/>
+            <path d="M760,115 L718,148 L746,144 L760,158 L778,144 L802,150 Z" fill="#ffffff" opacity="0.82"/>
+            <path d="M1110,105 L1065,142 L1094,138 L1110,152 L1130,138 L1158,144 Z" fill="#ffffff" opacity="0.85"/>
+            <!-- Soft green alpine meadow hills -->
+            <path d="M0,265 Q240,210 480,255 T960,245 T1440,260 L1440,320 L0,320 Z" fill="#cfe5d7"/>
+            <path d="M0,285 Q360,245 720,280 T1440,275 L1440,320 L0,320 Z" fill="#b9d9c6" opacity="0.85"/>
+            <!-- Distant tiny Japanese Torii gate on the right ridge -->
+            <g transform="translate(1235,214) scale(0.55)" opacity="0.62">
+                <rect x="0" y="0" width="56" height="5" rx="2" fill="#c94a4a"/>
+                <rect x="6" y="10" width="44" height="4" rx="1" fill="#c94a4a"/>
+                <rect x="12" y="4" width="5" height="34" fill="#b83b3b"/>
+                <rect x="39" y="4" width="5" height="34" fill="#b83b3b"/>
+            </g>
+            <!-- Pine / cedar silhouettes -->
+            <g fill="#6d9c83" opacity="0.55">
+                <polygon points="72,272 82,238 92,272"/>
+                <polygon points="95,276 108,232 121,276"/>
+                <polygon points="126,278 135,248 144,278"/>
+                <polygon points="1310,270 1322,232 1334,270"/>
+                <polygon points="1338,274 1348,244 1358,274"/>
+            </g>
+        </svg>
+    `;
+    document.body.insertBefore(backdrop, document.body.firstChild);
+
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const canvas = document.createElement('canvas');
+    canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;';
+    backdrop.appendChild(canvas);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const resize = () => {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+    };
+    resize();
+    window.addEventListener('resize', resize);
+
+    const flakes = Array.from({ length: 24 }, (_, i) => ({
+        x: Math.random() * canvas.width,
+        y: Math.random() * canvas.height,
+        size: 10 + Math.random() * 8,
+        vy: 0.28 + Math.random() * 0.45,
+        vx: (Math.random() - 0.5) * 0.25,
+        a: 0.35 + Math.random() * 0.35,
+        glyph: (i % 3 === 0) ? '❅' : '❄️'
+    }));
+
+    function tick() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        for (const f of flakes) {
+            f.y += f.vy;
+            f.x += f.vx + Math.sin(f.y * 0.015) * 0.15;
+            if (f.y > canvas.height + 16) { f.y = -16; f.x = Math.random() * canvas.width; }
+            if (f.x > canvas.width + 16) f.x = -16;
+            if (f.x < -16) f.x = canvas.width + 16;
+            ctx.globalAlpha = f.a;
+            ctx.font = `${f.size}px sans-serif`;
+            ctx.fillStyle = '#7dd3fc';
+            ctx.fillText(f.glyph, f.x, f.y);
+        }
+        ctx.globalAlpha = 1;
+        requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
+})();
 

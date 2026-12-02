@@ -40,10 +40,10 @@ public:
         execute_query("PRAGMA journal_mode = WAL;");
         execute_query("PRAGMA synchronous = NORMAL;");
 
-        // Ensure database files are accessible across root daemon and non-root Python frontend
-        chmod(path.c_str(), 0666);
-        chmod((path + "-wal").c_str(), 0666);
-        chmod((path + "-shm").c_str(), 0666);
+        // Restrict DB permissions to owner + project group (0660)
+        config::apply_project_group_perms(path, 0660);
+        config::apply_project_group_perms(path + "-wal", 0660);
+        config::apply_project_group_perms(path + "-shm", 0660);
         
         std::string ddl = R"(
             CREATE TABLE IF NOT EXISTS vms (
@@ -71,7 +71,16 @@ public:
                 active_window_mins INTEGER DEFAULT 0,
                 sleep_at TEXT DEFAULT '',
                 next_wake_epoch INTEGER DEFAULT 0,
-                next_sleep_epoch INTEGER DEFAULT 0
+                next_sleep_epoch INTEGER DEFAULT 0,
+                wake_lead_mins INTEGER DEFAULT 0,
+                align_to_clock INTEGER DEFAULT 0,
+                wake_cron TEXT DEFAULT '',
+                sleep_cron TEXT DEFAULT '',
+                prevent_hibernation INTEGER DEFAULT 0
+            );
+            CREATE TABLE IF NOT EXISTS settings (
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL
             );
             CREATE TABLE IF NOT EXISTS network_links (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -109,6 +118,11 @@ public:
         try { execute_query("ALTER TABLE vms ADD COLUMN sleep_at TEXT DEFAULT '';"); } catch(...) {}
         try { execute_query("ALTER TABLE vms ADD COLUMN next_wake_epoch INTEGER DEFAULT 0;"); } catch(...) {}
         try { execute_query("ALTER TABLE vms ADD COLUMN next_sleep_epoch INTEGER DEFAULT 0;"); } catch(...) {}
+        try { execute_query("ALTER TABLE vms ADD COLUMN wake_lead_mins INTEGER DEFAULT 0;"); } catch(...) {}
+        try { execute_query("ALTER TABLE vms ADD COLUMN align_to_clock INTEGER DEFAULT 0;"); } catch(...) {}
+        try { execute_query("ALTER TABLE vms ADD COLUMN wake_cron TEXT DEFAULT '';"); } catch(...) {}
+        try { execute_query("ALTER TABLE vms ADD COLUMN sleep_cron TEXT DEFAULT '';"); } catch(...) {}
+        try { execute_query("ALTER TABLE vms ADD COLUMN prevent_hibernation INTEGER DEFAULT 0;"); } catch(...) {}
     }
 
     ~Database() { if (db) sqlite3_close(db); }
@@ -129,6 +143,11 @@ public:
         std::string sleep_at = "";
         int64_t next_wake_epoch = 0;
         int64_t next_sleep_epoch = 0;
+        int wake_lead_mins = 0;
+        bool align_to_clock = false;
+        std::string wake_cron = "";
+        std::string sleep_cron = "";
+        bool prevent_hibernation = false;
     };
 
     struct LinkRow { int vm1_id; int vm2_id; };
@@ -137,8 +156,8 @@ public:
         std::lock_guard<std::recursive_mutex> lock(db_mtx);
         std::vector<DBRow> rows;
         const char* sql = is_admin
-            ? "SELECT slot_id, pid, status, vcpus, mem_mib, guest_ip, host_ip, tap_name, ssh_exposed, host_port, project_name, http_exposed, https_exposed, rootfs_gb, uuid, name, owner_id, allow_interproject_routing, mac, idle_timeout_mins, wake_every_mins, active_window_mins, sleep_at, next_wake_epoch, next_sleep_epoch FROM vms;"
-            : "SELECT slot_id, pid, status, vcpus, mem_mib, guest_ip, host_ip, tap_name, ssh_exposed, host_port, project_name, http_exposed, https_exposed, rootfs_gb, uuid, name, owner_id, allow_interproject_routing, mac, idle_timeout_mins, wake_every_mins, active_window_mins, sleep_at, next_wake_epoch, next_sleep_epoch FROM vms WHERE owner_id = ?;";
+            ? "SELECT slot_id, pid, status, vcpus, mem_mib, guest_ip, host_ip, tap_name, ssh_exposed, host_port, project_name, http_exposed, https_exposed, rootfs_gb, uuid, name, owner_id, allow_interproject_routing, mac, idle_timeout_mins, wake_every_mins, active_window_mins, sleep_at, next_wake_epoch, next_sleep_epoch, wake_lead_mins, align_to_clock, wake_cron, sleep_cron, prevent_hibernation FROM vms;"
+            : "SELECT slot_id, pid, status, vcpus, mem_mib, guest_ip, host_ip, tap_name, ssh_exposed, host_port, project_name, http_exposed, https_exposed, rootfs_gb, uuid, name, owner_id, allow_interproject_routing, mac, idle_timeout_mins, wake_every_mins, active_window_mins, sleep_at, next_wake_epoch, next_sleep_epoch, wake_lead_mins, align_to_clock, wake_cron, sleep_cron, prevent_hibernation FROM vms WHERE owner_id = ?;";
         sqlite3_stmt* stmt;
         
         if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) == SQLITE_OK) {
@@ -172,6 +191,11 @@ public:
                 r.sleep_at = sqlite3_column_count(stmt) > 22 ? col_text(stmt, 22) : "";
                 r.next_wake_epoch = sqlite3_column_count(stmt) > 23 ? sqlite3_column_int64(stmt, 23) : 0;
                 r.next_sleep_epoch = sqlite3_column_count(stmt) > 24 ? sqlite3_column_int64(stmt, 24) : 0;
+                r.wake_lead_mins = sqlite3_column_count(stmt) > 25 ? sqlite3_column_int(stmt, 25) : 0;
+                r.align_to_clock = sqlite3_column_count(stmt) > 26 ? (sqlite3_column_int(stmt, 26) != 0) : false;
+                r.wake_cron = sqlite3_column_count(stmt) > 27 ? col_text(stmt, 27) : "";
+                r.sleep_cron = sqlite3_column_count(stmt) > 28 ? col_text(stmt, 28) : "";
+                r.prevent_hibernation = sqlite3_column_count(stmt) > 29 ? (sqlite3_column_int(stmt, 29) != 0) : false;
                 std::string hex = (r.uuid.length() > 3 && r.uuid.substr(0, 3) == "vm-") ? r.uuid.substr(3) : r.uuid;
                 r.socket_path = "/tmp/cryo-" + hex + ".socket";
                 rows.push_back(r);
@@ -248,19 +272,47 @@ public:
         }
     }
 
-    void update_vm_schedule(int slot, int idle_timeout_mins, int wake_every_mins, int active_window_mins,
-                            const std::string& sleep_at, int64_t next_wake_epoch, int64_t next_sleep_epoch) {
+    void update_vm_cron_schedule(int slot, int idle_timeout_mins, const std::string& wake_cron,
+                                 const std::string& sleep_cron, int64_t next_wake_epoch, int64_t next_sleep_epoch,
+                                 bool prevent_hibernation = false) {
         std::lock_guard<std::recursive_mutex> lock(db_mtx);
-        const char* sql = "UPDATE vms SET idle_timeout_mins = ?, wake_every_mins = ?, active_window_mins = ?, sleep_at = ?, next_wake_epoch = ?, next_sleep_epoch = ? WHERE slot_id = ?;";
+        const char* sql = "UPDATE vms SET idle_timeout_mins = ?, wake_cron = ?, sleep_cron = ?, next_wake_epoch = ?, next_sleep_epoch = ?, prevent_hibernation = ? WHERE slot_id = ?;";
         sqlite3_stmt* stmt;
         if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) == SQLITE_OK) {
             sqlite3_bind_int(stmt, 1, idle_timeout_mins);
-            sqlite3_bind_int(stmt, 2, wake_every_mins);
-            sqlite3_bind_int(stmt, 3, active_window_mins);
-            sqlite3_bind_text(stmt, 4, sleep_at.c_str(), -1, SQLITE_TRANSIENT);
-            sqlite3_bind_int64(stmt, 5, next_wake_epoch);
-            sqlite3_bind_int64(stmt, 6, next_sleep_epoch);
+            sqlite3_bind_text(stmt, 2, wake_cron.c_str(), -1, SQLITE_TRANSIENT);
+            sqlite3_bind_text(stmt, 3, sleep_cron.c_str(), -1, SQLITE_TRANSIENT);
+            sqlite3_bind_int64(stmt, 4, next_wake_epoch);
+            sqlite3_bind_int64(stmt, 5, next_sleep_epoch);
+            sqlite3_bind_int(stmt, 6, prevent_hibernation ? 1 : 0);
             sqlite3_bind_int(stmt, 7, slot);
+            sqlite3_step(stmt);
+            sqlite3_finalize(stmt);
+        }
+    }
+
+    std::string get_setting(const std::string& key, const std::string& default_val = "") {
+        std::lock_guard<std::recursive_mutex> lock(db_mtx);
+        const char* sql = "SELECT value FROM settings WHERE key = ?;";
+        sqlite3_stmt* stmt;
+        std::string res = default_val;
+        if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) == SQLITE_OK) {
+            sqlite3_bind_text(stmt, 1, key.c_str(), -1, SQLITE_TRANSIENT);
+            if (sqlite3_step(stmt) == SQLITE_ROW) {
+                res = col_text(stmt, 0);
+            }
+            sqlite3_finalize(stmt);
+        }
+        return res;
+    }
+
+    void set_setting(const std::string& key, const std::string& value) {
+        std::lock_guard<std::recursive_mutex> lock(db_mtx);
+        const char* sql = "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value;";
+        sqlite3_stmt* stmt;
+        if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) == SQLITE_OK) {
+            sqlite3_bind_text(stmt, 1, key.c_str(), -1, SQLITE_TRANSIENT);
+            sqlite3_bind_text(stmt, 2, value.c_str(), -1, SQLITE_TRANSIENT);
             sqlite3_step(stmt);
             sqlite3_finalize(stmt);
         }

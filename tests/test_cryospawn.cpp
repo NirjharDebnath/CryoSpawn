@@ -368,7 +368,9 @@ void test_api_server_multitenancy_and_interproject() {
     });
     std::this_thread::sleep_for(std::chrono::milliseconds(200));
 
+    setenv("CRYOSPAWN_INTERNAL_SECRET", "test-internal-secret", 1);
     httplib::Client cli("127.0.0.1", api_port);
+    cli.set_default_headers({{"X-Internal-Secret", "test-internal-secret"}});
     cli.set_connection_timeout(5);
 
     // 1. Direct API requests GET /api/vms return only tenant's resources
@@ -828,7 +830,9 @@ void test_mac_address_and_port_toggle_stability() {
     });
     std::this_thread::sleep_for(std::chrono::milliseconds(200));
 
+    setenv("CRYOSPAWN_INTERNAL_SECRET", "test-internal-secret", 1);
     httplib::Client cli("127.0.0.1", api_port);
+    cli.set_default_headers({{"X-Internal-Secret", "test-internal-secret"}});
     cli.set_connection_timeout(5);
     httplib::Headers u42_hdrs = {{"X-User-ID", "42"}, {"X-Role", "user"}};
 
@@ -983,7 +987,9 @@ void test_daemon_restart_recovery_and_rbac_isolation() {
     });
     std::this_thread::sleep_for(std::chrono::milliseconds(200));
 
+    setenv("CRYOSPAWN_INTERNAL_SECRET", "test-internal-secret", 1);
     httplib::Client cli("127.0.0.1", api_port);
+    cli.set_default_headers({{"X-Internal-Secret", "test-internal-secret"}});
     cli.set_connection_timeout(5);
 
     httplib::Headers u1_headers = {{"X-User-ID", "1"}, {"X-Role", "admin"}};

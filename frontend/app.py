@@ -27,14 +27,47 @@ except ImportError:
 
 ROOT_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 
+
+def _load_dotenv():
+    env_path = os.path.join(ROOT_DIR, '.env')
+    if not os.path.isfile(env_path):
+        return
+    try:
+        with open(env_path, 'r', encoding='utf-8') as f:
+            for line in f:
+                s = line.strip()
+                if not s or s.startswith('#') or '=' not in s:
+                    continue
+                k, v = s.split('=', 1)
+                k = k.strip()
+                v = v.strip()
+                if len(v) >= 2 and ((v[0] == v[-1] == '"') or (v[0] == v[-1] == "'")):
+                    v = v[1:-1]
+                if k and k not in os.environ:
+                    os.environ[k] = v
+    except OSError:
+        pass
+
+
+def get_internal_secret():
+    _load_dotenv()
+    return os.environ.get('CRYOSPAWN_INTERNAL_SECRET', '')
+
+
+_load_dotenv()
+
 app = Flask(__name__, static_folder='../internal/ui')
 app.secret_key = os.environ.get('CRYOSPAWN_SECRET_KEY') or secrets.token_hex(32)
+app.config['SESSION_COOKIE_HTTPONLY'] = True
+app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
+if os.environ.get('CRYOSPAWN_SECURE_COOKIES', '0') == '1':
+    app.config['SESSION_COOKIE_SECURE'] = True
 BACKEND_PORT = os.environ.get('CRYOSPAWN_BACKEND_PORT', '9090')
 BACKEND_URL = os.environ.get('CRYOSPAWN_BACKEND_URL', f'http://127.0.0.1:{BACKEND_PORT}')
-INTERNAL_SECRET = os.environ.get('CRYOSPAWN_INTERNAL_SECRET', '')
+INTERNAL_SECRET = get_internal_secret()
 DB_PATH = os.environ.get('CRYOSPAWN_DB_PATH', os.path.abspath(os.path.join(os.path.dirname(__file__), '../cryospawn.db')))
 SSH_KEY_PATH = os.environ.get('CRYOSPAWN_SSH_KEY_PATH', os.path.abspath(os.path.join(os.path.dirname(__file__), '../ubuntu-24.04.id_rsa')))
-PUBLIC_DOMAIN = os.environ.get('CRYOSPAWN_PUBLIC_DOMAIN', '').strip().lstrip('.')
+PUBLIC_DOMAIN = os.environ.get('CRYOSPAWN_PUBLIC_DOMAIN', 'zibai.space').strip().lstrip('.')
 
 PROJECT_NAME_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._ -]{0,63}\Z')
 VM_UUID_RE = re.compile(r'^(?:vm-)?[a-fA-F0-9]{4,64}\Z')
@@ -85,12 +118,18 @@ def init_db():
     conn.commit()
     conn.close()
 
-    # Ensure permissions allow both user and root processes to write to DB
+    # Restrict DB permissions to owner + project group (0660)
+    try:
+        dir_gid = os.stat(ROOT_DIR).st_gid
+    except OSError:
+        dir_gid = -1
     for ext in ['', '-wal', '-shm']:
         p = db_path + ext
         if os.path.exists(p):
             try:
-                os.chmod(p, 0o666)
+                if os.geteuid() == 0 and dir_gid >= 0:
+                    os.chown(p, -1, dir_gid)
+                os.chmod(p, 0o660)
             except Exception:
                 pass
 
@@ -455,8 +494,9 @@ def _authorize_vm_console(vm_uuid):
         'X-User-ID': str(session['user_id']),
         'X-Role': session['role'],
     }
-    if INTERNAL_SECRET:
-        headers['X-Internal-Secret'] = INTERNAL_SECRET
+    sec = get_internal_secret()
+    if sec:
+        headers['X-Internal-Secret'] = sec
 
     try:
         resp = requests.request(
@@ -525,9 +565,10 @@ def ws_console(vm_uuid):
         f"Sec-WebSocket-Accept: {accept_val}\r\n\r\n"
     ).encode('ascii')
 
+    session_name = request.args.get('session', 'main')
     try:
         sock.sendall(handshake)
-        bridge_websocket_to_pty(sock, uds_path, key_path=SSH_KEY_PATH)
+        bridge_websocket_to_pty(sock, uds_path, key_path=SSH_KEY_PATH, session_name=session_name)
     finally:
         for fn in (lambda: sock.shutdown(socket.SHUT_RDWR), sock.close):
             try:
@@ -553,14 +594,27 @@ def serve_static(filename):
 @app.route('/api/<path:path>', methods=['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'])
 def proxy_api(path):
     if request.method == 'OPTIONS':
+        allowed_origin = os.environ.get('CRYOSPAWN_CORS_ORIGIN', request.headers.get('Origin', ''))
         return Response('', status=200, headers={
-            'Access-Control-Allow-Origin': '*',
+            'Access-Control-Allow-Origin': allowed_origin or 'http://127.0.0.1:8080',
             'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, PATCH, OPTIONS',
-            'Access-Control-Allow-Headers': 'Content-Type, X-User-ID, X-Role'
+            'Access-Control-Allow-Headers': 'Content-Type'
         })
 
     if 'user_id' not in session:
         return jsonify({"error": "Unauthorized API access"}), 401
+
+    if '..' in path or '\\' in path or '%2e' in path.lower() or path.startswith('/'):
+        return jsonify({"error": "Invalid API path"}), 400
+
+    # Basic CSRF/Origin protection for browser requests carrying Origin
+    if request.method in ('POST', 'PUT', 'PATCH', 'DELETE'):
+        origin = request.headers.get('Origin', '')
+        if origin:
+            from urllib.parse import urlparse
+            orig_host = urlparse(origin).netloc
+            if orig_host and request.host and orig_host != request.host:
+                return jsonify({"error": "Cross-origin request forbidden"}), 403
 
     raw_body = request.get_data()
     if request.method == 'POST' and path.rstrip('/') == 'vms':
@@ -620,14 +674,15 @@ def proxy_api(path):
     if request.query_string:
         url = f"{url}?{request.query_string.decode('utf-8', errors='replace')}"
 
-    excluded_headers = ['content-encoding', 'content-length', 'transfer-encoding', 'connection', 'host', 'x-user-id', 'x-role']
+    excluded_headers = ['content-encoding', 'content-length', 'transfer-encoding', 'connection', 'host', 'x-user-id', 'x-role', 'x-internal-secret']
     headers = {name: value for (name, value) in request.headers if name.lower() not in excluded_headers}
     
     # INJECT TRUSTED HEADERS
     headers['X-User-ID'] = str(session['user_id'])
     headers['X-Role'] = session['role']
-    if INTERNAL_SECRET:
-        headers['X-Internal-Secret'] = INTERNAL_SECRET
+    sec = get_internal_secret()
+    if sec:
+        headers['X-Internal-Secret'] = sec
 
     try:
         resp = requests.request(

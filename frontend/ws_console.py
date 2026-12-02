@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 import pty
+import re
 import select
 import signal
 import socket
@@ -87,10 +88,21 @@ def set_pty_winsize(fd: int, rows: int, cols: int) -> None:
     fcntl.ioctl(fd, termios.TIOCSWINSZ, winsize)
 
 
-def spawn_ssh_pty(uds_path: str, key_path: str = "", rows: int = 24, cols: int = 80):
+def sanitize_tmux_session(session_name: str) -> str:
+    cleaned = re.sub(r"[^A-Za-z0-9_-]", "", (session_name or "").strip())[:32]
+    return cleaned or "main"
+
+
+def spawn_ssh_pty(uds_path: str, key_path: str = "", rows: int = 24, cols: int = 80, session_name: str = "main"):
     """Spawn an interactive SSH session over the VM's Ghost Proxy Unix socket in a PTY."""
     master_fd, slave_fd = pty.openpty()
     set_pty_winsize(master_fd, rows, cols)
+    safe_session = sanitize_tmux_session(session_name)
+    remote_cmd = (
+        f"if command -v tmux >/dev/null 2>&1; then "
+        f"exec tmux new-session -A -s {safe_session}; "
+        f"else exec ${{SHELL:-/bin/bash}} -l; fi"
+    )
 
     cmd = [
         "ssh",
@@ -103,7 +115,7 @@ def spawn_ssh_pty(uds_path: str, key_path: str = "", rows: int = 24, cols: int =
     ]
     if key_path and os.path.isfile(key_path):
         cmd.extend(["-i", key_path, "-o", "IdentitiesOnly=no"])
-    cmd.append("root@localhost")
+    cmd.extend(["root@localhost", remote_cmd])
 
     pid = os.fork()
     if pid == 0:
@@ -125,9 +137,9 @@ def spawn_ssh_pty(uds_path: str, key_path: str = "", rows: int = 24, cols: int =
     return pid, master_fd
 
 
-def bridge_websocket_to_pty(sock: socket.socket, uds_path: str, key_path: str = "") -> None:
+def bridge_websocket_to_pty(sock: socket.socket, uds_path: str, key_path: str = "", session_name: str = "main") -> None:
     """Bridge an accepted RFC 6455 WebSocket connection to an SSH PTY session."""
-    pid, master_fd = spawn_ssh_pty(uds_path, key_path=key_path)
+    pid, master_fd = spawn_ssh_pty(uds_path, key_path=key_path, session_name=session_name)
     sock.setblocking(True)
 
     try:

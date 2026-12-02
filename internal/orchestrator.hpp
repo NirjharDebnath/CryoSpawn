@@ -24,6 +24,7 @@
 #include "config.hpp"
 #include "database.hpp" 
 #include "proxy.hpp" 
+#include "wake_listener.hpp"
 
 namespace fs = std::filesystem;
 
@@ -54,6 +55,11 @@ struct MicroVM {
     std::string sleep_at = "";
     int64_t next_wake_epoch = 0;
     int64_t next_sleep_epoch = 0;
+    int wake_lead_mins = 0;
+    bool align_to_clock = false;
+    std::string wake_cron = "";
+    std::string sleep_cron = "";
+    bool prevent_hibernation = false;
 };
 
 class VMManager {
@@ -72,10 +78,12 @@ private:
         int64_t idle_since = 0;
     };
     std::unordered_map<int, VMTelemetry> telemetry_;
+    std::atomic<int> global_idle_timeout_mins_{0};
     std::atomic<bool> stop_scheduler_{false};
     std::condition_variable scheduler_cv_;
     std::mutex scheduler_cv_mtx_;
     std::thread scheduler_thread_;
+    WakeOnPacketListener wake_listener_;
 
     std::string generate_vol_id() {
         std::random_device rd;
@@ -158,24 +166,102 @@ private:
         return utime + stime;
     }
 
-    static int64_t compute_next_daily_epoch(const std::string& hhmm, int64_t now_epoch) {
-        if (hhmm.size() != 5 || hhmm[2] != ':') return 0;
-        int hh = -1, mm = -1;
-        try {
-            hh = std::stoi(hhmm.substr(0, 2));
-            mm = std::stoi(hhmm.substr(3, 2));
-        } catch (...) { return 0; }
-        if (hh < 0 || hh > 23 || mm < 0 || mm > 59) return 0;
+    static bool parse_cron_field(const std::string& field, int min_v, int max_v, std::vector<bool>& allowed, bool wrap_sunday = false) {
+        allowed.assign(max_v + 1, false);
+        if (field.empty()) return false;
+        std::stringstream ss(field);
+        std::string part;
+        while (std::getline(ss, part, ',')) {
+            if (part.empty()) return false;
+            int step = 1;
+            size_t slash = part.find('/');
+            std::string range = (slash == std::string::npos) ? part : part.substr(0, slash);
+            if (slash != std::string::npos) {
+                try { step = std::stoi(part.substr(slash + 1)); } catch (...) { return false; }
+                if (step <= 0) return false;
+            }
+            int lo = min_v, hi = max_v;
+            if (range == "*") {
+                // full range
+            } else {
+                size_t dash = range.find('-');
+                if (dash == std::string::npos) {
+                    try { lo = hi = std::stoi(range); } catch (...) { return false; }
+                } else {
+                    try {
+                        lo = std::stoi(range.substr(0, dash));
+                        hi = std::stoi(range.substr(dash + 1));
+                    } catch (...) { return false; }
+                }
+            }
+            if (lo < min_v || hi > (wrap_sunday ? 7 : max_v) || lo > hi) return false;
+            for (int v = lo; v <= hi; v += step) {
+                int idx = (wrap_sunday && v == 7) ? 0 : v;
+                if (idx >= min_v && idx <= max_v) allowed[idx] = true;
+            }
+        }
+        return true;
+    }
 
-        std::time_t t = static_cast<std::time_t>(now_epoch);
-        std::tm tm_local{};
-        localtime_r(&t, &tm_local);
-        tm_local.tm_hour = hh;
-        tm_local.tm_min = mm;
-        tm_local.tm_sec = 0;
-        int64_t target = static_cast<int64_t>(std::mktime(&tm_local));
-        if (target <= now_epoch) target += 86400;
-        return target;
+    // Evaluates a standard 5-field cron ("min hour dom mon dow") and returns the next matching local epoch > after_epoch, or 0 if invalid.
+    static int64_t next_cron_epoch(const std::string& expr, int64_t after_epoch) {
+        std::istringstream iss(expr);
+        std::vector<std::string> f(5);
+        for (int i = 0; i < 5; ++i) {
+            if (!(iss >> f[i])) return 0;
+        }
+        std::string extra;
+        if (iss >> extra) return 0;
+
+        std::vector<bool> mins, hours, doms, mons, dows;
+        if (!parse_cron_field(f[0], 0, 59, mins) ||
+            !parse_cron_field(f[1], 0, 23, hours) ||
+            !parse_cron_field(f[2], 1, 31, doms) ||
+            !parse_cron_field(f[3], 1, 12, mons) ||
+            !parse_cron_field(f[4], 0, 6, dows, true)) {
+            return 0;
+        }
+        bool dom_wild = (f[2] == "*");
+        bool dow_wild = (f[4] == "*");
+
+        std::time_t start_t = static_cast<std::time_t>(((after_epoch / 60) + 1) * 60);
+        std::tm cur{};
+        localtime_r(&start_t, &cur);
+        cur.tm_sec = 0;
+
+        for (int day = 0; day < 366; ++day) {
+            std::tm day_tm = cur;
+            day_tm.tm_mday += day;
+            if (day > 0) { day_tm.tm_hour = 0; day_tm.tm_min = 0; }
+            day_tm.tm_isdst = -1;
+            std::time_t day_t = std::mktime(&day_tm);
+            if (day_t < 0) continue;
+            localtime_r(&day_t, &day_tm);
+
+            int mon = day_tm.tm_mon + 1;
+            int dom = day_tm.tm_mday;
+            int dow = day_tm.tm_wday;
+            if (!mons[mon]) continue;
+            bool day_ok = (!dom_wild && !dow_wild) ? (doms[dom] || dows[dow]) : (doms[dom] && dows[dow]);
+            if (!day_ok) continue;
+
+            int h_start = (day == 0) ? cur.tm_hour : 0;
+            for (int h = h_start; h < 24; ++h) {
+                if (!hours[h]) continue;
+                int m_start = (day == 0 && h == cur.tm_hour) ? cur.tm_min : 0;
+                for (int m = m_start; m < 60; ++m) {
+                    if (!mins[m]) continue;
+                    std::tm match_tm = day_tm;
+                    match_tm.tm_hour = h;
+                    match_tm.tm_min = m;
+                    match_tm.tm_sec = 0;
+                    match_tm.tm_isdst = -1;
+                    int64_t cand = static_cast<int64_t>(std::mktime(&match_tm));
+                    if (cand > after_epoch) return cand;
+                }
+            }
+        }
+        return 0;
     }
 
     std::vector<std::string> collect_peer_taps_locked(int vm_id) {
@@ -247,6 +333,7 @@ public:
             unlink_taps(vm.tap_name, peer_tap);
         }
         teardown_cryo_network(vm.tap_name, active_iface);
+        wake_listener_.remove_hibernated_ip(vm.ip);
         if (vm.ssh_exposed && vm.host_port > 0) {
             unexpose_vm_port(active_iface, vm.host_port, vm.ip, 22);
         }
@@ -313,6 +400,11 @@ public:
             vm.sleep_at = r.sleep_at;
             vm.next_wake_epoch = r.next_wake_epoch;
             vm.next_sleep_epoch = r.next_sleep_epoch;
+            vm.wake_lead_mins = r.wake_lead_mins;
+            vm.align_to_clock = r.align_to_clock;
+            vm.wake_cron = r.wake_cron;
+            vm.sleep_cron = r.sleep_cron;
+            vm.prevent_hibernation = r.prevent_hibernation;
             vm.mac = r.mac.empty() ? generate_mac(r.slot) : r.mac;
             if (r.mac.empty()) {
                 db.update_mac(vm.id, vm.mac);
@@ -339,14 +431,18 @@ public:
                     if (!std::filesystem::exists(vm_snap, ec) || !std::filesystem::exists(vm_mem, ec)) {
                         vm.status = "stopped";
                         db.update_status(vm.id, "stopped");
+                    } else {
+                        wake_listener_.add_hibernated_ip(vm.ip);
                     }
                 }
                 vm.pid = 0;
                 active_uuids.insert(vm.uuid);
+                active_taps.insert(vm.tap_name);
                 vms[r.slot] = vm;
                 std::cout << "[+] Preserved " << vm.status << " VM " << r.slot << " (" << vm.uuid << ")\n";
             } else if (r.pid > 0 && kill(r.pid, 0) == 0) {
                 // Running VM whose Firecracker process is genuinely active
+                wake_listener_.remove_hibernated_ip(vm.ip);
                 active_uuids.insert(vm.uuid);
                 vms[r.slot] = vm; 
                 pid_to_slot[r.pid] = r.slot;
@@ -359,6 +455,11 @@ public:
         }
         db.cleanup_orphaned_volumes();
         db.cleanup_orphaned_links();
+        for (const auto& link : db.get_all_links()) {
+            if (vms.count(link.vm1_id) && vms.count(link.vm2_id)) {
+                link_taps(vms[link.vm1_id].tap_name, vms[link.vm2_id].tap_name);
+            }
+        }
         reconcile_volumes();
         cleanup_orphaned_taps(active_taps);
     }
@@ -484,10 +585,10 @@ public:
 
                     if (vm.status == "hibernated") {
                         if (vm.next_wake_epoch > 0 && now >= vm.next_wake_epoch) {
-                            int64_t next_wake = (vm.wake_every_mins > 0) ? (now + static_cast<int64_t>(vm.wake_every_mins) * 60) : 0;
-                            int64_t next_sleep = (vm.active_window_mins > 0) ? (now + static_cast<int64_t>(vm.active_window_mins) * 60) : 0;
-                            if (next_sleep == 0 && !vm.sleep_at.empty()) {
-                                next_sleep = compute_next_daily_epoch(vm.sleep_at, now);
+                            int64_t next_wake = vm.wake_cron.empty() ? 0 : next_cron_epoch(vm.wake_cron, now);
+                            int64_t next_sleep = vm.next_sleep_epoch;
+                            if (next_sleep > 0 && next_sleep <= now && !vm.sleep_cron.empty()) {
+                                next_sleep = next_cron_epoch(vm.sleep_cron, now);
                             }
                             {
                                 std::lock_guard<std::mutex> lock(mtx);
@@ -498,7 +599,7 @@ public:
                                 }
                             }
                             db.update_schedule_epochs(id, next_wake, next_sleep);
-                            std::cout << "[Scheduler] Scheduled wake for VM " << id << " (" << vm.uuid << ")\n";
+                            std::cout << "[Scheduler] Cron wake for VM " << id << " (" << vm.uuid << ")\n";
                             wake_vm(id);
                         }
                         continue;
@@ -512,28 +613,32 @@ public:
 
                     auto [active_conns, last_proxy_ts] = get_vm_proxy_activity(id);
 
-                    // 1. Scheduled sleep (cron active window end or daily sleep curfew)
-                    if (vm.next_sleep_epoch > 0 && now >= vm.next_sleep_epoch && active_conns == 0) {
-                        int64_t next_sleep = (!vm.sleep_at.empty() && vm.wake_every_mins == 0)
-                            ? compute_next_daily_epoch(vm.sleep_at, now + 60)
-                            : 0;
+                    // 1. Scheduled cron sleep (skipped if prevent_hibernation is enabled)
+                    if (!vm.prevent_hibernation && vm.next_sleep_epoch > 0 && now >= vm.next_sleep_epoch && active_conns == 0) {
+                        int64_t next_sleep = vm.sleep_cron.empty() ? 0 : next_cron_epoch(vm.sleep_cron, now);
                         int64_t next_wake = vm.next_wake_epoch;
+                        if (next_wake > 0 && next_wake <= now && !vm.wake_cron.empty()) {
+                            next_wake = next_cron_epoch(vm.wake_cron, now);
+                        }
                         {
                             std::lock_guard<std::mutex> lock(mtx);
                             auto it = vms.find(id);
                             if (it != vms.end()) {
+                                it->second.next_wake_epoch = next_wake;
                                 it->second.next_sleep_epoch = next_sleep;
                             }
                             telemetry_.erase(id);
                         }
                         db.update_schedule_epochs(id, next_wake, next_sleep);
-                        std::cout << "[Scheduler] Scheduled hibernate for VM " << id << " (" << vm.uuid << ")\n";
+                        std::cout << "[Scheduler] Cron hibernate for VM " << id << " (" << vm.uuid << ")\n";
                         hibernate_vm(id);
                         continue;
                     }
 
-                    // 2. Idle detection (auto-hibernate when idle_timeout_mins > 0)
-                    if (vm.idle_timeout_mins > 0) {
+                    // 2. Idle detection (skipped if prevent_hibernation or VM has its own cron schedule)
+                    bool has_cron = !vm.wake_cron.empty() || !vm.sleep_cron.empty();
+                    int effective_idle = (vm.idle_timeout_mins > 0) ? vm.idle_timeout_mins : global_idle_timeout_mins_.load();
+                    if (!vm.prevent_hibernation && !has_cron && effective_idle > 0) {
                         uint64_t cur_tap = read_tap_bytes(vm.tap_name);
                         uint64_t cur_cpu = read_proc_cpu_ticks(vm.pid);
                         bool should_hibernate = false;
@@ -556,7 +661,7 @@ public:
 
                                 if (proxy_busy || net_busy || cpu_busy) {
                                     t.idle_since = now;
-                                } else if ((now - t.idle_since) >= static_cast<int64_t>(vm.idle_timeout_mins) * 60) {
+                                } else if ((now - t.idle_since) >= static_cast<int64_t>(effective_idle) * 60) {
                                     should_hibernate = true;
                                     telemetry_.erase(id);
                                 }
@@ -564,7 +669,7 @@ public:
                         }
                         if (should_hibernate) {
                             std::cout << "[Idle Detector] VM " << id << " (" << vm.uuid << ") idle for "
-                                      << vm.idle_timeout_mins << "m -> hibernating\n";
+                                      << effective_idle << "m -> hibernating\n";
                             hibernate_vm(id);
                         }
                     }
@@ -589,12 +694,21 @@ public:
         init_cryo_firewall_baseline(active_iface);
         std::filesystem::create_directories(config::BASE_PATH + "/instances");
         std::filesystem::create_directories(config::BASE_PATH + "/volumes");
-        reconcile_state(); 
+        reconcile_state();
+        try {
+            global_idle_timeout_mins_.store(std::max(0, std::stoi(db.get_setting("global_idle_timeout_mins", "0"))));
+        } catch (...) {
+            global_idle_timeout_mins_.store(0);
+        }
         start_reaper();
         start_scheduler();
+        wake_listener_.start([this](const std::string& src_ip, const std::string& dst_ip) {
+            handle_wake_packet(src_ip, dst_ip);
+        });
     }
 
     ~VMManager() {
+        wake_listener_.stop();
         stop_scheduler_worker();
         stop_reaper_worker();
     }
@@ -895,12 +1009,15 @@ public:
         if (!send_firecracker_put(socket_path, "/snapshot/create", snap_payload)) return false;
         
         // 3. Mark as hibernated BEFORE killing so Reaper leaves disk & TAP intact
+        std::string guest_ip;
         {
             std::lock_guard<std::mutex> lock(mtx);
             vms[id].status = "hibernated";
             vms[id].pid = 0;
+            guest_ip = vms[id].ip;
             db.update_status(id, "hibernated");
         }
+        wake_listener_.add_hibernated_ip(guest_ip);
         
         // 4. Kill the Firecracker process to free host RAM
         if (pid > 0) kill(pid, SIGKILL);
@@ -997,7 +1114,35 @@ public:
             telemetry_.erase(id);
             db.update_status(id, "running");
         }
+        wake_listener_.remove_hibernated_ip(vm.ip);
         return true;
+    }
+
+    void handle_wake_packet(const std::string& src_ip, const std::string& dst_ip) {
+        int src_id = -1, dst_id = -1;
+        std::string dst_status;
+        {
+            std::lock_guard<std::mutex> lock(mtx);
+            for (const auto& [id, vm] : vms) {
+                if (vm.ip == src_ip) src_id = id;
+                if (vm.ip == dst_ip) { dst_id = id; dst_status = vm.status; }
+            }
+        }
+        if (dst_id < 0 || src_id < 0 || dst_status != "hibernated") return;
+
+        // Only wake if src_id and dst_id are explicitly linked
+        bool linked = false;
+        for (const auto& link : db.get_all_links()) {
+            if ((link.vm1_id == src_id && link.vm2_id == dst_id) ||
+                (link.vm2_id == src_id && link.vm1_id == dst_id)) {
+                linked = true;
+                break;
+            }
+        }
+        if (!linked) return;
+
+        std::cout << "[Wake-on-Packet] Inter-VM traffic " << src_ip << " -> " << dst_ip << ", waking VM " << dst_id << "...\n";
+        wake_vm(dst_id);
     }
 
     // Unified launcher: resumes snapshot if hibernated, or boots cleanly if stopped
@@ -1076,38 +1221,48 @@ public:
         return false;
     }
 
-    bool update_vm_schedule(int id, int idle_timeout_mins, int wake_every_mins, int active_window_mins, const std::string& sleep_at) {
-        if (idle_timeout_mins < 0 || wake_every_mins < 0 || active_window_mins < 0) return false;
+    int get_global_idle_timeout_mins() const {
+        return global_idle_timeout_mins_.load();
+    }
+
+    bool set_global_idle_timeout_mins(int mins) {
+        if (mins < 0) return false;
+        global_idle_timeout_mins_.store(mins);
+        db.set_setting("global_idle_timeout_mins", std::to_string(mins));
+        return true;
+    }
+
+    bool update_vm_cron_schedule(int id, int idle_timeout_mins, const std::string& wake_cron,
+                                 const std::string& sleep_cron, bool prevent_hibernation = false) {
+        if (idle_timeout_mins < 0) return false;
         int64_t now = now_epoch_sec();
         int64_t next_wake = 0;
         int64_t next_sleep = 0;
+
+        if (!wake_cron.empty()) {
+            next_wake = next_cron_epoch(wake_cron, now);
+            if (next_wake == 0) return false;
+        }
+        if (!sleep_cron.empty()) {
+            next_sleep = next_cron_epoch(sleep_cron, now);
+            if (next_sleep == 0) return false;
+        }
 
         {
             std::lock_guard<std::mutex> lock(mtx);
             auto it = vms.find(id);
             if (it == vms.end()) return false;
 
-            if (wake_every_mins > 0) {
-                next_wake = now + static_cast<int64_t>(wake_every_mins) * 60;
-                if (it->second.status == "running" && active_window_mins > 0) {
-                    next_sleep = now + static_cast<int64_t>(active_window_mins) * 60;
-                }
-            }
-            if (next_sleep == 0 && !sleep_at.empty()) {
-                next_sleep = compute_next_daily_epoch(sleep_at, now);
-                if (next_sleep == 0) return false;
-            }
-
             it->second.idle_timeout_mins = idle_timeout_mins;
-            it->second.wake_every_mins = wake_every_mins;
-            it->second.active_window_mins = active_window_mins;
-            it->second.sleep_at = sleep_at;
+            it->second.wake_cron = wake_cron;
+            it->second.sleep_cron = sleep_cron;
             it->second.next_wake_epoch = next_wake;
             it->second.next_sleep_epoch = next_sleep;
+            it->second.prevent_hibernation = prevent_hibernation;
             telemetry_.erase(id);
         }
 
-        db.update_vm_schedule(id, idle_timeout_mins, wake_every_mins, active_window_mins, sleep_at, next_wake, next_sleep);
+        db.update_vm_cron_schedule(id, idle_timeout_mins, wake_cron, sleep_cron, next_wake, next_sleep, prevent_hibernation);
         return true;
     }
 

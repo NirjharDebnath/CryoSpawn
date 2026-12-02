@@ -18,3 +18,6 @@ internal/cryospawn
 __pycache__/
 *.pyc
 *.log
+.env
+.env.*
+.internal_secret

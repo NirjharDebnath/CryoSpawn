@@ -93,13 +93,11 @@ struct ServerContext : public std::enable_shared_from_this<ServerContext> {
     }
 
     static bool authenticate(const httplib::Request& req, httplib::Response& res, int& user_id, bool& is_admin) {
-        const char* expected_secret = std::getenv("CRYOSPAWN_INTERNAL_SECRET");
-        if (expected_secret && std::strlen(expected_secret) > 0) {
-            if (!req.has_header("X-Internal-Secret") || req.get_header_value("X-Internal-Secret") != expected_secret) {
-                res.status = 401;
-                res.set_content(R"({"error": "Unauthorized. Invalid internal secret."})", "application/json");
-                return false;
-            }
+        std::string expected_secret = config::get_internal_secret();
+        if (expected_secret.empty() || !req.has_header("X-Internal-Secret") || req.get_header_value("X-Internal-Secret") != expected_secret) {
+            res.status = 401;
+            res.set_content(R"({"error": "Unauthorized. Invalid internal secret."})", "application/json");
+            return false;
         }
         if (!req.has_header("X-User-ID")) {
             res.status = 401;
@@ -160,9 +158,9 @@ inline void register_routes(httplib::Server& svr, VMManager& manager, const std:
                 {"owner_id", vm.owner_id},
                 {"allow_interproject_routing", vm.allow_interproject_routing},
                 {"idle_timeout_mins", vm.idle_timeout_mins},
-                {"wake_every_mins", vm.wake_every_mins},
-                {"active_window_mins", vm.active_window_mins},
-                {"sleep_at", vm.sleep_at},
+                {"wake_cron", vm.wake_cron},
+                {"sleep_cron", vm.sleep_cron},
+                {"prevent_hibernation", vm.prevent_hibernation},
                 {"next_wake_epoch", vm.next_wake_epoch},
                 {"next_sleep_epoch", vm.next_sleep_epoch}
             });
@@ -204,9 +202,9 @@ inline void register_routes(httplib::Server& svr, VMManager& manager, const std:
             {"owner_id", vm.owner_id},
             {"allow_interproject_routing", vm.allow_interproject_routing},
             {"idle_timeout_mins", vm.idle_timeout_mins},
-            {"wake_every_mins", vm.wake_every_mins},
-            {"active_window_mins", vm.active_window_mins},
-            {"sleep_at", vm.sleep_at},
+            {"wake_cron", vm.wake_cron},
+            {"sleep_cron", vm.sleep_cron},
+            {"prevent_hibernation", vm.prevent_hibernation},
             {"next_wake_epoch", vm.next_wake_epoch},
             {"next_sleep_epoch", vm.next_sleep_epoch}
         };
@@ -465,25 +463,24 @@ inline void register_routes(httplib::Server& svr, VMManager& manager, const std:
 
         try {
             json body = json::parse(req.body);
-            int idle_mins = body.value("idle_timeout_mins", 0);
-            int wake_every = body.value("wake_every_mins", 0);
-            int active_win = body.value("active_window_mins", 0);
-            std::string sleep_at = body.value("sleep_at", "");
+            MicroVM cur_vm;
+            if (!ctx->manager.get_vm(id, cur_vm)) {
+                res.status = 404; res.set_content(R"({"error": "VM not found"})", "application/json"); return;
+            }
+            int idle_mins = is_admin ? body.value("idle_timeout_mins", cur_vm.idle_timeout_mins) : cur_vm.idle_timeout_mins;
+            bool prevent_hib = is_admin ? body.value("prevent_hibernation", cur_vm.prevent_hibernation) : cur_vm.prevent_hibernation;
+            std::string wake_cron = body.value("wake_cron", "");
+            std::string sleep_cron = body.value("sleep_cron", "");
 
-            if (idle_mins < 0 || wake_every < 0 || active_win < 0) {
+            if (idle_mins < 0) {
                 res.status = 400;
-                res.set_content(R"({"error": "Schedule durations must be non-negative"})", "application/json");
+                res.set_content(R"({"error": "Idle timeout must be non-negative"})", "application/json");
                 return;
             }
-            if (wake_every > 0 && active_win <= 0) {
-                res.status = 400;
-                res.set_content(R"({"error": "Active window must be > 0 minutes when wake interval is set"})", "application/json");
-                return;
-            }
 
-            if (!ctx->manager.update_vm_schedule(id, idle_mins, wake_every, active_win, sleep_at)) {
+            if (!ctx->manager.update_vm_cron_schedule(id, idle_mins, wake_cron, sleep_cron, prevent_hib)) {
                 res.status = 400;
-                res.set_content(R"json({"error": "Invalid schedule parameters (check HH:MM format)"})json", "application/json");
+                res.set_content(R"json({"error": "Invalid cron expression (expected 5 fields: min hour dom mon dow)"})json", "application/json");
                 return;
             }
 
@@ -492,12 +489,39 @@ inline void register_routes(httplib::Server& svr, VMManager& manager, const std:
             res.set_content(json{
                 {"status", "schedule updated"},
                 {"idle_timeout_mins", vm.idle_timeout_mins},
-                {"wake_every_mins", vm.wake_every_mins},
-                {"active_window_mins", vm.active_window_mins},
-                {"sleep_at", vm.sleep_at},
+                {"wake_cron", vm.wake_cron},
+                {"sleep_cron", vm.sleep_cron},
+                {"prevent_hibernation", vm.prevent_hibernation},
                 {"next_wake_epoch", vm.next_wake_epoch},
                 {"next_sleep_epoch", vm.next_sleep_epoch}
             }.dump(), "application/json");
+        } catch (...) {
+            res.status = 400;
+            res.set_content(R"({"error": "Invalid JSON payload"})", "application/json");
+        }
+    });
+
+    // Admin-only global auto-hibernate idle timeout settings
+    svr.Get("/api/settings/idle", [ctx](const httplib::Request& req, httplib::Response& res) {
+        int user_id; bool is_admin;
+        if (!ServerContext::authenticate(req, res, user_id, is_admin)) return;
+        if (!is_admin) { res.status = 403; res.set_content(R"({"error": "Forbidden: Admin only"})", "application/json"); return; }
+        res.set_content(json{{"global_idle_timeout_mins", ctx->manager.get_global_idle_timeout_mins()}}.dump(), "application/json");
+    });
+
+    svr.Post("/api/settings/idle", [ctx](const httplib::Request& req, httplib::Response& res) {
+        int user_id; bool is_admin;
+        if (!ServerContext::authenticate(req, res, user_id, is_admin)) return;
+        if (!is_admin) { res.status = 403; res.set_content(R"({"error": "Forbidden: Admin only"})", "application/json"); return; }
+        try {
+            json body = json::parse(req.body);
+            int mins = body.value("global_idle_timeout_mins", 0);
+            if (!ctx->manager.set_global_idle_timeout_mins(mins)) {
+                res.status = 400;
+                res.set_content(R"({"error": "global_idle_timeout_mins must be >= 0"})", "application/json");
+                return;
+            }
+            res.set_content(json{{"status", "updated"}, {"global_idle_timeout_mins", mins}}.dump(), "application/json");
         } catch (...) {
             res.status = 400;
             res.set_content(R"({"error": "Invalid JSON payload"})", "application/json");

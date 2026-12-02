@@ -631,9 +631,10 @@ def ws_admin_vm_console(vm_uuid):
         "Connection: Upgrade\r\n"
         f"Sec-WebSocket-Accept: {build_ws_accept(ws_key)}\r\n\r\n"
     ).encode("ascii")
+    session_name = request.args.get("session", "main")
     try:
         sock.sendall(handshake)
-        bridge_websocket_to_pty(sock, uds_path, key_path=get_ssh_key_path())
+        bridge_websocket_to_pty(sock, uds_path, key_path=get_ssh_key_path(), session_name=session_name)
     finally:
         for fn in (lambda: sock.shutdown(socket.SHUT_RDWR), sock.close):
             try:

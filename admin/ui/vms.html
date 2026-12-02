@@ -19,7 +19,7 @@
         </header>
         <div id="admin-mobile-nav" class="md:hidden flex gap-2 overflow-x-auto px-4 py-2 bg-sky-50/80 border-b border-sky-200"></div>
 
-        <main class="max-w-6xl w-full mx-auto p-5 sm:p-8 space-y-6">
+        <main class="max-w-[1600px] w-full mx-auto p-5 sm:p-8 space-y-6">
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <div>
                     <h1 class="text-2xl font-bold text-[#0c2238]">Global MicroVM Fleet</h1>
@@ -44,6 +44,17 @@
                         <label class="text-xs flex items-center gap-1"><input id="sp-ssh" type="checkbox" checked> SSH</label>
                         <label class="text-xs flex items-center gap-1"><input id="sp-http" type="checkbox"> HTTP</label>
                         <button type="submit" class="text-xs font-semibold px-3.5 py-1.5 rounded-lg bg-[#0b4f7c] text-white hover:bg-[#093e63]">+ Deploy VM</button>
+                    </form>
+                </div>
+                <div class="px-4 py-2.5 bg-sky-50/50 border-b border-sky-100 flex flex-wrap items-center justify-between gap-3">
+                    <div class="text-xs text-[#1e3a52]">
+                        <span class="font-semibold">Global Auto-Hibernate:</span>
+                        <span class="text-[#486581]">Applies to all running VMs without a cron schedule or &ldquo;Prevent Hibernation&rdquo; lock.</span>
+                    </div>
+                    <form onsubmit="saveGlobalIdle(event)" class="flex items-center gap-2">
+                        <label for="global-idle-mins" class="text-xs font-semibold text-[#1e3a52]">Idle (mins):</label>
+                        <input id="global-idle-mins" type="number" min="0" value="0" class="text-xs border border-sky-200 rounded-lg px-2.5 py-1 w-20 bg-white">
+                        <button type="submit" class="text-xs font-semibold px-3 py-1 rounded-lg bg-[#0b4f7c] text-white hover:bg-[#093e63]">Apply All</button>
                     </form>
                 </div>
                 <div class="overflow-x-auto">
@@ -236,9 +247,10 @@
                     : '';
 
                 const schedParts = [];
+                if (vm.prevent_hibernation) schedParts.push(`Pinned (No-Sleep)`);
                 if ((vm.idle_timeout_mins || 0) > 0) schedParts.push(`Idle ${vm.idle_timeout_mins}m`);
-                if ((vm.wake_every_mins || 0) > 0 && (vm.active_window_mins || 0) > 0) schedParts.push(`Cron ${vm.active_window_mins}m/${vm.wake_every_mins}m`);
-                if (vm.sleep_at) schedParts.push(`Sleep ${esc(vm.sleep_at)}`);
+                if (vm.wake_cron) schedParts.push(`Wake: ${esc(vm.wake_cron)}`);
+                if (vm.sleep_cron) schedParts.push(`Sleep: ${esc(vm.sleep_cron)}`);
                 const scheduleBadge = schedParts.length > 0
                     ? `<div><button type="button" onclick="openAdminScheduleModal('${esc(vm.uuid)}')" class="mt-1 inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-sky-50 text-sky-700 border border-sky-200 hover:bg-sky-100">${schedParts.join(' · ')}</button></div>`
                     : '';
@@ -334,32 +346,43 @@
             loadVMs(true);
         });
 
+        loadGlobalIdle();
         loadVMs();
         setInterval(loadVMs, 3000);
 
-        function updateAdminSchedPreview() {
-            const w = parseInt(document.getElementById('adm-sched-wake').value || '0', 10);
-            const a = parseInt(document.getElementById('adm-sched-active').value || '0', 10);
-            const p = document.getElementById('adm-sched-preview');
-            if (w > 0 && a > 0) {
-                p.textContent = `Wakes every ${w}m, stays active ${a}m, then sleeps ${Math.max(0, w - a)}m.`;
-                p.classList.remove('hidden');
-            } else {
-                p.classList.add('hidden');
+        async function loadGlobalIdle() {
+            const r = await api('/api/admin/daemon-api/settings/idle').catch(() => null);
+            if (r && r.ok) {
+                const d = await r.json().catch(() => ({}));
+                const el = document.getElementById('global-idle-mins');
+                if (el && typeof d.global_idle_timeout_mins === 'number') el.value = d.global_idle_timeout_mins;
             }
         }
+        async function saveGlobalIdle(e) {
+            e.preventDefault();
+            const mins = parseInt(document.getElementById('global-idle-mins').value || '0', 10) || 0;
+            const r = await api('/api/admin/daemon-api/settings/idle', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ global_idle_timeout_mins: mins })
+            });
+            const d = await r.json().catch(() => ({}));
+            if (!r.ok) {
+                showAdminToast(d.error || 'Failed to save global idle timeout', 'error');
+                return;
+            }
+            showAdminToast(mins > 0 ? `Global auto-hibernate set to ${mins}m.` : 'Global auto-hibernate disabled.', 'success');
+        }
+
         function openAdminScheduleModal(uuid) {
             const vm = (window.latestAdminVms || []).find(v => v.uuid === uuid);
             if (!vm) return;
             document.getElementById('adm-sched-uuid').value = uuid;
             document.getElementById('adm-sched-label').textContent = `${vm.name} (${vm.uuid})`;
             document.getElementById('adm-sched-idle').value = vm.idle_timeout_mins || 0;
-            document.getElementById('adm-sched-wake').value = vm.wake_every_mins || 0;
-            document.getElementById('adm-sched-active').value = vm.active_window_mins || 0;
-            document.getElementById('adm-sched-sleep').value = vm.sleep_at || '';
-            document.getElementById('adm-sched-wake').oninput = updateAdminSchedPreview;
-            document.getElementById('adm-sched-active').oninput = updateAdminSchedPreview;
-            updateAdminSchedPreview();
+            document.getElementById('adm-sched-prevent').checked = !!vm.prevent_hibernation;
+            document.getElementById('adm-sched-wake-cron').value = vm.wake_cron || '';
+            document.getElementById('adm-sched-sleep-cron').value = vm.sleep_cron || '';
             document.getElementById('admin-schedule-modal').classList.remove('hidden');
         }
         function closeAdminScheduleModal() {
@@ -367,10 +390,9 @@
         }
         function clearAdminSchedule() {
             document.getElementById('adm-sched-idle').value = 0;
-            document.getElementById('adm-sched-wake').value = 0;
-            document.getElementById('adm-sched-active').value = 0;
-            document.getElementById('adm-sched-sleep').value = '';
-            updateAdminSchedPreview();
+            document.getElementById('adm-sched-prevent').checked = false;
+            document.getElementById('adm-sched-wake-cron').value = '';
+            document.getElementById('adm-sched-sleep-cron').value = '';
         }
         async function saveAdminSchedule(e) {
             e.preventDefault();
@@ -380,9 +402,9 @@
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     idle_timeout_mins: parseInt(document.getElementById('adm-sched-idle').value || '0', 10) || 0,
-                    wake_every_mins: parseInt(document.getElementById('adm-sched-wake').value || '0', 10) || 0,
-                    active_window_mins: parseInt(document.getElementById('adm-sched-active').value || '0', 10) || 0,
-                    sleep_at: (document.getElementById('adm-sched-sleep').value || '').trim()
+                    prevent_hibernation: document.getElementById('adm-sched-prevent').checked,
+                    wake_cron: (document.getElementById('adm-sched-wake-cron').value || '').trim(),
+                    sleep_cron: (document.getElementById('adm-sched-sleep-cron').value || '').trim()
                 })
             });
             const d = await r.json().catch(() => ({}));
@@ -409,22 +431,20 @@
                 <input type="hidden" id="adm-sched-uuid">
                 <div>
                     <label class="block text-xs font-semibold text-slate-700 mb-1">Auto-Hibernate When Idle (minutes)</label>
-                    <input type="number" id="adm-sched-idle" min="0" placeholder="0 (disabled)" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
+                    <input type="number" id="adm-sched-idle" min="0" placeholder="0 (use global default)" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
+                    <p class="text-[11px] text-slate-400 mt-1">Set 0 to inherit global idle timeout (ignored if Cron is set).</p>
                 </div>
-                <div class="grid grid-cols-2 gap-3 pt-1 border-t border-slate-100">
-                    <div>
-                        <label class="block text-xs font-semibold text-slate-700 mb-1">Cron Wake Every (mins)</label>
-                        <input type="number" id="adm-sched-wake" min="0" placeholder="0 (off)" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
-                    </div>
-                    <div>
-                        <label class="block text-xs font-semibold text-slate-700 mb-1">Stay Active For (mins)</label>
-                        <input type="number" id="adm-sched-active" min="0" placeholder="0 (off)" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
-                    </div>
-                </div>
-                <p id="adm-sched-preview" class="text-[11px] text-sky-700 bg-sky-50 border border-sky-100 rounded-lg px-3 py-2 hidden"></p>
+                <label class="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer select-none">
+                    <input type="checkbox" id="adm-sched-prevent" class="rounded border-slate-300 text-sky-600">
+                    <span>Prevent Hibernation (Pin VM — never auto-sleep)</span>
+                </label>
                 <div class="pt-1 border-t border-slate-100">
-                    <label class="block text-xs font-semibold text-slate-700 mb-1">Daily Sleep Time (optional)</label>
-                    <input type="time" id="adm-sched-sleep" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Wake Cron <span class="font-normal text-slate-400">(min hour dom mon dow)</span></label>
+                    <input type="text" id="adm-sched-wake-cron" placeholder="e.g. 28,58 * * * *" class="w-full font-mono border border-slate-300 rounded-lg px-3 py-2 text-sm">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Sleep Cron <span class="font-normal text-slate-400">(min hour dom mon dow)</span></label>
+                    <input type="text" id="adm-sched-sleep-cron" placeholder="e.g. 2,32 * * * * or 0 23 * * *" class="w-full font-mono border border-slate-300 rounded-lg px-3 py-2 text-sm">
                 </div>
                 <div class="flex items-center justify-between pt-2 border-t border-slate-100">
                     <button type="button" onclick="clearAdminSchedule()" class="text-xs font-medium text-slate-500 hover:text-rose-600">Clear All</button>

@@ -5,6 +5,10 @@
 #include <limits.h>
 #include <cstdlib>
 #include <cstring>
+#include <fstream>
+#include <random>
+#include <sstream>
+#include <sys/stat.h>
 
 namespace config {
     // Dynamically resolves the absolute path to the CryoSpawn project root.
@@ -58,6 +62,68 @@ namespace config {
             try { return std::stoi(env); } catch (...) {}
         }
         return 9090;
+    }
+
+    inline void apply_project_group_perms(const std::string& file_path, mode_t mode) {
+        if (geteuid() == 0) {
+            struct stat st{};
+            if (stat(BASE_PATH.c_str(), &st) == 0) {
+                if (chown(file_path.c_str(), static_cast<uid_t>(-1), st.st_gid) != 0) {}
+            }
+        }
+        chmod(file_path.c_str(), mode);
+    }
+
+    inline void load_dotenv() {
+        std::ifstream f(BASE_PATH + "/.env");
+        if (!f.is_open()) return;
+        std::string line;
+        while (std::getline(f, line)) {
+            size_t start = line.find_first_not_of(" \t\r\n");
+            if (start == std::string::npos || line[start] == '#') continue;
+            size_t eq = line.find('=', start);
+            if (eq == std::string::npos) continue;
+            std::string key = line.substr(start, eq - start);
+            while (!key.empty() && (key.back() == ' ' || key.back() == '\t')) key.pop_back();
+            std::string val = line.substr(eq + 1);
+            while (!val.empty() && (val.back() == '\r' || val.back() == '\n' || val.back() == ' ' || val.back() == '\t')) val.pop_back();
+            size_t vs = val.find_first_not_of(" \t");
+            if (vs != std::string::npos) val = val.substr(vs);
+            if (val.size() >= 2 && ((val.front() == '"' && val.back() == '"') || (val.front() == '\'' && val.back() == '\''))) {
+                val = val.substr(1, val.size() - 2);
+            }
+            if (!key.empty()) setenv(key.c_str(), val.c_str(), 0);
+        }
+    }
+
+    inline std::string generate_hex_secret(size_t bytes = 32) {
+        static constexpr char hex[] = "0123456789abcdef";
+        std::random_device rd;
+        std::string out;
+        out.reserve(bytes * 2);
+        for (size_t i = 0; i < bytes; ++i) {
+            unsigned int b = rd() & 0xFF;
+            out.push_back(hex[(b >> 4) & 0xF]);
+            out.push_back(hex[b & 0xF]);
+        }
+        return out;
+    }
+
+    inline std::string get_internal_secret() {
+        load_dotenv();
+        const char* env = std::getenv("CRYOSPAWN_INTERNAL_SECRET");
+        if (env && std::strlen(env) > 0) return std::string(env);
+
+        std::string sec = generate_hex_secret(32);
+        std::string env_path = BASE_PATH + "/.env";
+        std::ofstream out(env_path, std::ios::app);
+        if (out.is_open()) {
+            out << "CRYOSPAWN_INTERNAL_SECRET=" << sec << "\n";
+            out.close();
+            apply_project_group_perms(env_path, 0640);
+        }
+        setenv("CRYOSPAWN_INTERNAL_SECRET", sec.c_str(), 1);
+        return sec;
     }
 }
 
