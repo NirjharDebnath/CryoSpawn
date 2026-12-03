@@ -1,65 +1,48 @@
-# CryoSpawn Roadmap
+# CryoSpawn roadmap and implementation status
 
-This roadmap separates implemented behavior from future engineering work.
+This roadmap summarizes what the repository currently implements and what remains. For exact runtime behavior, use the linked guides and source files.
 
-## Implemented
+## Implemented in this checkout
 
-- C++17 Firecracker lifecycle engine with `booting`, `running`, `hibernated`, `waking`, `stopped`, `restarting`, and `terminating` states
-- KVM TAP networking, per-VM `/30` subnets, NAT, isolation, and explicit VM links
-- Unix-domain Ghost Proxies for exposed services and optional TCP host ports
-- SQLite persistence, WAL mode, slot reuse, VM adoption, and legacy-row migration
-- UUID-based VM names and host artifacts
-- Rootfs sizing and attached ext4 volumes
-- Flask login, registration, logout, password change, projects, and owner-scoped sessions
-- C++ authentication checks for trusted identity headers and shared-secret support
-- Dynamic dashboard views and API proxy
-- Asset download script for supported kernel/rootfs images
-- In-browser `xterm.js` Web Console (`frontend/ws_console.py`, `/console/<uuid>`, `/ws/console/<uuid>`)
-- Named Cloudflare Tunnel + Nginx wildcard ingress (`nginx/server.sh`) with WebSocket `Upgrade` headers and `PrivateTmp=false`
-- Modular God-Mode Host Admin Panel (`admin/` on `:9091`) with daemon lifecycle control, live logs, RootFS & Kernel Studio, `>_ Chroot` shell, SQLite Explorer, and Custom SQL Console
-- Guest DevTools & Ubuntu 24.04 Minimal setup script (`utils/setup_guest_devtools.sh`)
+- C++17 daemon using Firecracker's local API socket to create, cold-start, restart, hibernate, and resume VMs.
+- Reusable VM slots, random UUID-based public IDs, SQLite persistence, startup reconciliation, and a child-process reaper.
+- Per-VM `/30` TAP addressing, IPv4 forwarding/NAT, baseline isolation rules, and explicit same-owner VM links.
+- Unix-socket Ghost Proxies for enabled SSH/HTTP/HTTPS ports, optional TCP host-port forwarding, and connection-triggered wake/start.
+- Packet-triggered wake-up for linked VMs and a scheduler for five-field cron wake/sleep and activity-based idle hibernation.
+- Per-VM writable ext4 root disks, attachable ext4 data volumes, and hibernation snapshots.
+- Flask tenant login/registration/password management, projects, session-scoped APIs, a dashboard, and a PTY-backed browser SSH console.
+- Shared resource quotas for root-disk storage, data-volume storage, and per-user VM count.
+- Separate host-admin panel for daemon lifecycle/logs, telemetry, emergency operations, global VM actions, RootFS/Kernel selection, chroot, SQL, users, and quota controls.
+- Nginx script for optional dashboard/WebSocket and VM HTTP hostname routing.
+- Cloudflare Tunnel deployment guidance and a static interactive architecture flow map.
 
-## Phase 7: multi-user hardening - partial
+## Remaining work
 
-Implemented: users, password hashes, sessions, owner IDs, project scoping, and API ownership checks.
+### Deployment and security hardening
 
-Remaining:
+- Replace development web servers with a production WSGI deployment and document the supported process manager.
+- Audit host-admin authorization, CSRF/session protections, trusted-header boundaries, and browser-console security.
+- Define a supported installation/update/backup process for the daemon, guest images, snapshots, and shared database.
+- Add explicit host resource admission/quotas for CPU and RAM; the current quota system covers disk sizes and VM count only.
+- Validate the host firewall behavior on supported distributions, including IPv6 and additional private LAN ranges.
+- Add durable audit logging for host-admin actions and tenant lifecycle operations.
 
-- Stable deployment identity and production session configuration
-- Audited authorization and group roles
-- Resource and host quotas
-- Production-safe daemon authentication and TLS boundary
-- Comprehensive direct-daemon and browser security tests
+### VM and networking capabilities
 
-## Phase 8: topology and branching - planned
+- Define snapshot compatibility/versioning and safe export/restore workflows.
+- Add cross-host networking only with an authenticated overlay and explicit tenant boundaries.
+- Expand link policy to support per-link ports and review whether subnet NAT is needed for the supported guest images.
+- Improve quota reservation/concurrency handling and provide more complete resource accounting.
 
-- Save and restore complete multi-VM environments
-- Interactive topology canvas
-- Copy-on-write VM forks and snapshot branching
-- Infrastructure-as-code import/export
-- Environment-level lifecycle operations
+### Documentation and tests
 
-## Phase 9: cryptographic mesh - planned
+- Keep the documentation and interactive map synchronized with code changes.
+- Add API contract tests for the daemon, admin routes, schedules, and quota boundaries.
+- Exercise the complete boot → hibernate → wake → delete lifecycle on supported Firecracker/KVM hosts.
 
-- Signed peering tokens and expiration
-- Authenticated overlay transport
-- Cross-host and WAN peering
-- Per-link port policy
-- Tenant-to-tenant isolation guarantees
+## Guides
 
-## Phase 10: host administration - largely implemented
-
-Implemented in `admin/` (`:9091`):
-- Host CPU, memory, disk, TAP, and socket telemetry
-- Daemon Start/Stop/Restart (`--kernel`, `--rootfs`, `stdbuf -oL -eL`) and live log viewer
-- Emergency hibernate-all and stale TAP/socket cleanup
-- Global `?all=true` administrative dashboard + `xterm.js` consoles
-- Multi-RootFS & Kernel Studio (clone, Fix DNS, resize, `>_ Chroot`) + SQLite Explorer & Custom SQL Console
-
-Remaining:
-- Hard quotas for CPUs, memory, storage, and VM count
-- Persistent security and lifecycle audit logs
-
-## Documentation status
-
-Use [docs/SETUP.md](docs/SETUP.md) for setup, [docs/API.md](docs/API.md) for endpoint behavior, [DESIGN.md](DESIGN.md) for architecture, and [docs/KNOWN-ISSUES.md](docs/KNOWN-ISSUES.md) for operational limits.
+- [Setup](https://github.com/NirjharDebnath/CryoSpawn/blob/main/docs/SETUP.md)
+- [Architecture](https://github.com/NirjharDebnath/CryoSpawn/blob/main/docs/DESIGN.md)
+- [API](https://github.com/NirjharDebnath/CryoSpawn/blob/main/docs/API.md)
+- [Known limits](https://github.com/NirjharDebnath/CryoSpawn/blob/main/docs/KNOWN-ISSUES.md)

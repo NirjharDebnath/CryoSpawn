@@ -1,91 +1,129 @@
-# 🔌 CryoSpawn HTTP & WebSocket API
+# HTTP and WebSocket API reference
 
-CryoSpawn exposes three local/private service layers:
+CryoSpawn has three API surfaces. The tenant frontend owns browser authentication, projects, resource summaries, and the web console. It proxies most other `/api/*` requests to the loopback-only C++ daemon. The host admin has its own session-protected routes and can proxy global daemon operations.
 
-| Layer | Address | Role |
-| :--- | :--- | :--- |
-| **Tenant Frontend** (`frontend/app.py`) | `0.0.0.0:8080` | Session auth, serves `internal/ui/`, proxies `/api/*` with `X-User-ID` + `X-Role`, serves `xterm.js` `/ws/console/<uuid>` |
-| **C++ Daemon** (`internal/main.cpp`) | `127.0.0.1:9090` | Pure REST API managing Firecracker MicroVMs, Ghost Proxies, TAP links, and Elastic Volumes |
-| **God-Mode Admin** (`admin/app.py`) | `0.0.0.0:9091` | Private host controller for daemon lifecycle, RootFS/Kernel Studio, SQLite explorer, and `?all=true` management |
+## Service addresses and authentication
 
----
+| Service | Default address | Authentication |
+| --- | --- | --- |
+| Tenant frontend | `http://127.0.0.1:8080` (listens on `0.0.0.0`) | Flask session cookie. |
+| C++ daemon | `http://127.0.0.1:9090` | `X-Internal-Secret`, positive `X-User-ID`, and `X-Role` headers. |
+| Host admin | `http://127.0.0.1:9091` (listens on `0.0.0.0`) | `cryospawn_admin_session` cookie. |
 
-## 🔐 Tenant Authentication (`:8080`)
+For browser clients, log in to the frontend and use the session cookie. Do not send trusted daemon identity headers from an untrusted browser. The frontend removes any browser-supplied identity headers and inserts the authenticated user ID, role, and shared secret. The daemon binds only to loopback by default and checks the internal secret on every route.
 
-| Method | Endpoint | Body | Response |
-| :--- | :--- | :--- | :--- |
-| `POST` | `/api/auth/login` | `{"username": "...", "password": "..."}` | `{"status": "success", "role": "..."}` |
-| `POST` | `/api/auth/register` | `{"username": "...", "password": "..."}` | `{"status": "success", "role": "user"}` (`201`) |
-| `POST` | `/api/auth/change-password` | `{"current_password": "...", "new_password": "..."}` | `{"status": "success", "message": "..."}` |
-| `POST` | `/api/auth/logout` | — | `{"status": "success"}` |
-| `GET` | `/api/auth/me` | — | `{"user_id": 1, "username": "...", "role": "...", "public_domain": "..."}` |
-| `GET` | `/api/config` | — | `{"public_domain": "..."}` |
+`?all=true` is an admin-only daemon query flag. It requests cross-owner visibility/actions where a route supports them; ordinary tenant sessions cannot gain admin visibility by adding it. The admin's `/api/admin/daemon-api/<path>` proxy adds `all=true` to daemon requests.
 
----
+## Tenant authentication and account routes (`:8080`)
 
-## 📁 Projects (`:8080`)
+These routes are implemented by `frontend/app.py` and generally return JSON.
 
-| Method | Endpoint | Purpose |
-| :--- | :--- | :--- |
-| `GET` | `/api/projects` | List owned projects with live VM counts |
-| `POST` | `/api/projects` | Create a project (`{"name": "...", "description": "..."}`) |
-| `GET` | `/api/projects/:name` | Get project summary |
-| `DELETE` | `/api/projects/:name` | Delete an empty project |
+| Method | Path | Body / behavior |
+| --- | --- | --- |
+| `POST` | `/api/auth/login` | `{"username":"...","password":"..."}`. Sets the tenant session; invalid credentials return `401`. |
+| `POST` | `/api/auth/register` | `{"username":"...","password":"..."}`. Creates a `user` account and signs it in; password must be at least 6 characters. |
+| `POST` | `/api/auth/change-password` | Authenticated: `{"current_password":"...","new_password":"..."}`. |
+| `POST` | `/api/auth/logout` | Clears the session. |
+| `GET` | `/api/auth/me` | Returns `user_id`, `username`, `role`, and `public_domain`. |
+| `GET` | `/api/config` | Authenticated public configuration, currently `public_domain`. |
+| `GET` | `/api/resources/summary` | Authenticated resource/quota summary for the current user. |
+| `POST` | `/api/auth/delete-account` | Authenticated: `{"password":"..."}`. Deletes the caller's account and attempts to remove owned resources. |
 
----
+Registration and password change enforce a six-character minimum in the current code. Use stronger passwords in practice.
 
-## 🖥️ MicroVMs (`:8080` → `:9090`)
+## Projects (`:8080`)
 
-Every VM endpoint requires a valid session (or `X-User-ID` / `X-Role` / `X-Internal-Secret` headers when calling `:9090` directly). Non-admins can only access their own VMs; admins can pass `?all=true` for global visibility.
+| Method | Path | Body / behavior |
+| --- | --- | --- |
+| `GET` | `/api/projects` | Lists this user's persisted projects and projects represented by existing VMs. |
+| `POST` | `/api/projects` | `{"name":"...","description":"..."}`. Names accept letters, numbers, spaces, `.`, `_`, `-`; maximum 64 characters. Description is truncated to 200 characters. |
+| `GET` | `/api/projects/<project_name>` | Returns a project summary for this user. |
+| `DELETE` | `/api/projects/<project_name>` | Deletes an empty project; returns an error if it still has VMs. |
 
-| Method | Endpoint | Purpose |
-| :--- | :--- | :--- |
-| `GET` | `/api/vms` | List VMs (`?all=true` for admin global view) |
-| `GET` | `/api/vms/:uuid` | Get single VM details |
-| `POST` | `/api/vms` | Create & boot a VM (`name`, `vcpus`, `mem_mib`, `rootfs_gb`, `project`, `expose_ssh`, `expose_http`, `expose_https`, `allow_interproject_routing`) |
-| `DELETE` | `/api/vms/:uuid` | Terminate VM and clean up TAP, sockets, disk, and snapshots |
-| `POST` | `/api/vms/:uuid/hibernate` | Snapshot RAM & CPU state to disk and stop Firecracker |
-| `POST` | `/api/vms/:uuid/wake` | Resume hibernated VM (or cold-boot if `stopped`) |
-| `POST` | `/api/vms/:uuid/start` | Alias for `/wake` |
-| `POST` | `/api/vms/:uuid/restart` | Reboot VM in place |
-| `PATCH` | `/api/vms/:uuid/ports` | Toggle `ssh_exposed`, `http_exposed`, `https_exposed` |
-| `PATCH` | `/api/vms/:uuid/routing` | Toggle `allow_interproject_routing` |
-| `POST` | `/api/vms/:uuid/proxy` | Start Ghost Proxy on `/tmp/cryo-<hex>_<vm_port>.sock` (and optional `0.0.0.0:<host_port>`) |
+Create a project before asking the tenant frontend to deploy a VM into it. The default project is `default`.
 
----
+## MicroVMs (frontend proxy → daemon)
 
-## 💻 Web Console (`:8080`)
+All VM path parameters below use the VM UUID, such as `vm-da05a06c`. The daemon enforces owner checks. Admin operations across owners generally require `?all=true`.
 
-| Protocol / Method | Endpoint | Purpose |
-| :--- | :--- | :--- |
-| `GET` | `/console/:uuid` | Session-protected standalone `xterm.js` page |
-| `GET` (WebSocket) | `/ws/console/:uuid` | Authenticated RFC 6455 WebSocket bridged to PTY SSH via `/tmp/cryo-<hex>_22.sock` |
+| Method | Path | Body / behavior |
+| --- | --- | --- |
+| `GET` | `/api/vms` | Lists VMs owned by the caller; an admin may use `?all=true`. |
+| `GET` | `/api/vms/<uuid>` | Returns one VM if caller owns it or is an admin. |
+| `POST` | `/api/vms` | Creates a VM. Fields: `name`, `vcpus` (1–32), `mem_mib` (128–65536), `rootfs_gb` (minimum 3), `project`, `expose_ssh`, `expose_http`, `expose_https`, `allow_interproject_routing`. Admins can set `owner_id` when using `?all=true`. A successful response initially reports `booting`. |
+| `DELETE` | `/api/vms/<uuid>` | Terminates the VM and removes its TAP, proxy sockets, instance root disk, snapshots, database row, and links. |
+| `POST` | `/api/vms/<uuid>/hibernate` | Pauses a running guest, writes snapshot state, and stops its Firecracker process. |
+| `POST` | `/api/vms/<uuid>/wake` | Resumes a valid hibernation snapshot, or cold-starts a stopped VM. |
+| `POST` | `/api/vms/<uuid>/start` | Alias for `/wake`. |
+| `POST` | `/api/vms/<uuid>/restart` | Replaces the Firecracker process while retaining the VM disk and TAP. |
+| `PATCH` | `/api/vms/<uuid>/ports` | `{"ssh_exposed":true,"http_exposed":false,"https_exposed":false}`; omitted fields retain their current values. |
+| `PATCH`, `POST` | `/api/vms/<uuid>/routing` | `{"allow_interproject_routing":true}`. |
+| `POST` | `/api/vms/<uuid>/schedule` | `{"idle_timeout_mins":0,"wake_cron":"...","sleep_cron":"...","prevent_hibernation":false}`. Five-field cron uses local host time. Non-admin users cannot change the idle timeout or `prevent_hibernation`; empty cron strings disable those schedules. |
+| `POST` | `/api/vms/<uuid>/proxy` | `{"vm_port":<1-65535>,"host_port":<optional 1-65535>}`. Starts an arbitrary-port Ghost Proxy; custom listeners are not persisted across daemon restarts. |
 
----
+VM creation is also checked by the frontend against project membership and configured resource quotas. The daemon itself validates vCPU, memory, and minimum root-disk sizes.
 
-## 🔗 Network Links & 💾 Volumes (`:8080` → `:9090`)
+### Global idle setting (daemon)
 
-| Method | Endpoint | Purpose |
-| :--- | :--- | :--- |
-| `GET` | `/api/links` | List active VM-to-VM links |
-| `POST` | `/api/links` | Link two VMs (`{"vm1_id": "<uuid>", "vm2_id": "<uuid>"}`) |
-| `DELETE` | `/api/links/:uuid1/:uuid2` | Unlink two VMs |
-| `GET` | `/api/volumes` | List Elastic Volumes |
-| `POST` | `/api/volumes` | Create volume (`{"name": "...", "size_gb": 2}`) |
-| `DELETE` | `/api/volumes/:id` | Delete unattached volume |
-| `POST` | `/api/volumes/:id/attach` | Attach volume (`{"vm_id": "<uuid>"}`) |
-| `POST` | `/api/volumes/:id/detach` | Detach volume |
+| Method | Path | Access / body |
+| --- | --- | --- |
+| `GET` | `/api/settings/idle` | Admin only; returns `global_idle_timeout_mins`. |
+| `POST` | `/api/settings/idle` | Admin only; `{"global_idle_timeout_mins":<non-negative integer>}`. `0` disables the global idle timeout. |
 
----
+The schedule worker checks periodically (about every 15 seconds). Idle hibernation uses CPU/TAP activity and proxy activity, so it is a best-effort heuristic rather than a precise timer.
 
-## ⚡ God-Mode Admin API (`:9091`)
+## Links and routing (`:9090`)
 
-All routes require an authenticated `cryospawn_admin_session` cookie (`POST /api/admin/login`).
+| Method | Path | Body / behavior |
+| --- | --- | --- |
+| `GET` | `/api/links` | Lists links visible to the caller; an admin may use `?all=true`. |
+| `POST` | `/api/links` | `{"vm1_id":"<uuid>","vm2_id":"<uuid>"}`. VMs must have the same owner. Different projects additionally require both VMs to opt into inter-project routing. |
+| `DELETE` | `/api/links/<uuid1>/<uuid2>` | Removes the link. |
+| `DELETE` | `/api/links` | Same action with `{"vm1_id":"<uuid>","vm2_id":"<uuid>"}`. |
 
-| Group | Endpoints |
-| :--- | :--- |
-| **Daemon Control** | `GET /api/admin/daemon/status`, `POST /api/admin/daemon/start\|stop\|restart`, `GET /api/admin/daemon/logs` |
-| **Telemetry & Emergency** | `GET /api/admin/telemetry`, `POST /api/admin/emergency/hibernate-all`, `POST /api/admin/emergency/cleanup-orphans` |
-| **Global Proxy** | `/api/admin/daemon-api/<path>` (auto-injects `X-Role: admin` & `?all=true`) |
-| **Kernel & RootFS Studio** | `GET /api/admin/kernel/list`, `POST /api/admin/kernel/select`, `GET /api/admin/rootfs/list`, `POST /api/admin/rootfs/select\|clone\|delete\|fix-dns\|resize`, `WS /ws/admin/rootfs-shell?image=<name>` |
-| **SQLite & Users** | `GET /api/admin/sqlite/tables`, `POST /api/admin/sqlite/query`, `POST /api/admin/users`, `DELETE /api/admin/users/:id` |
+Linking changes host iptables rules and permits traffic between the two guests. This does not provide encrypted overlay networking or cross-host peering.
+
+## Volumes (`:9090`)
+
+| Method | Path | Body / behavior |
+| --- | --- | --- |
+| `GET` | `/api/volumes` | Lists caller-owned volumes; admin may use `?all=true`. |
+| `GET` | `/api/volumes/<id>` | Returns one volume subject to owner/admin access. |
+| `POST` | `/api/volumes` | `{"name":"data","size_gb":2}`. Size must be 1–1000 GB at daemon level; the frontend additionally enforces configured volume quota. |
+| `DELETE` | `/api/volumes/<id>` | Deletes only an unattached volume. |
+| `POST` | `/api/volumes/<id>/attach` | `{"vm_id":"<uuid>"}`. Volume and VM must share an owner. A running VM is restarted; a hibernated VM's snapshot is invalidated and it becomes stopped. |
+| `POST` | `/api/volumes/<id>/detach` | Detaches the volume. A running VM is restarted; a hibernated VM's snapshot is invalidated. |
+
+Volumes are ext4 files under `volumes/`. Attached volumes are added as additional Firecracker drives.
+
+## Web console (`:8080`)
+
+| Method / protocol | Path | Behavior |
+| --- | --- | --- |
+| `GET` | `/console/<uuid>` | Session-protected standalone xterm page. |
+| `GET` (WebSocket upgrade) | `/ws/console/<uuid>` | Verifies session, VM ownership, and SSH exposure, then bridges a PTY-backed SSH connection to `/tmp/cryo-<hex>_22.sock`. |
+
+See [Browser SSH console](CONSOLE.md) for the connection flow and host requirements.
+
+## Host admin routes (`:9091`)
+
+Admin operations below require a valid admin session; login and logout are session-management exceptions. The admin UI can use these routes to control the machine and access all tenants.
+
+| Group | Method and paths |
+| --- | --- |
+| Login/session | `POST /api/admin/login`, `POST /api/admin/logout`, `GET /api/admin/me` |
+| Daemon | `GET /api/admin/daemon/status`; `POST /api/admin/daemon/start`, `/stop`, `/restart`; `GET /api/admin/daemon/logs`; `POST /api/admin/daemon/logs/clear` |
+| Host/VM telemetry | `GET /api/admin/telemetry`, `GET /api/admin/vms/metrics` |
+| Emergency actions | `POST /api/admin/emergency/hibernate-all`, `/delete-all-vms`, `/cleanup-orphans` |
+| Global daemon proxy | `GET`, `POST`, `PUT`, `PATCH`, `DELETE /api/admin/daemon-api/<path>`; adds `all=true` and admin identity headers |
+| Kernel | `GET /api/admin/kernel/list`, `POST /api/admin/kernel/select` |
+| RootFS | `GET /api/admin/rootfs/list`, `/info`; `POST /api/admin/rootfs/select`, `/clone`, `/delete`, `/fix-dns`, `/resize`, `/stage`, `/promote`, `/rollback` |
+| SQLite and users | `GET /api/admin/sqlite/tables`; `POST /api/admin/sqlite/query`; `POST /api/admin/users`; `DELETE /api/admin/users/<id>` |
+| Quotas | `GET`, `PUT /api/admin/quotas` |
+| Admin WebSockets | `/ws/admin/console/<uuid>`; `/ws/admin/rootfs-shell?image=<filename>` |
+
+The SQLite query route can execute writes and scripts. Treat it as privileged host administration, not a read-only reporting API.
+
+## Quota defaults
+
+The tenant frontend creates a quota row if none exists. Defaults are 20 GB aggregate root-disk soft threshold, 40 GB aggregate root-disk hard limit, 15 GB maximum root disk per VM, 30 GB aggregate volume limit, and 10 VMs per user. The soft threshold is reported but is not itself a hard creation block. There are no CPU or RAM quotas in the current quota implementation.

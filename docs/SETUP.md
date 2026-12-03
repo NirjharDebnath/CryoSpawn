@@ -1,76 +1,149 @@
-# 🛠️ Setup & Quick Start Guide
+# Setup and operations
 
-## 📦 Prerequisites (Linux with KVM)
+This guide covers the requirements and commands present in this repository. CryoSpawn is a Linux/KVM project; the daemon creates TAP devices, changes host iptables rules, and starts Firecracker. A working `firecracker` binary and `/dev/kvm` are required before you can boot a guest.
 
-| Requirement | Used for |
-| :--- | :--- |
-| Linux with `/dev/kvm` | Firecracker hardware virtualization |
-| `firecracker` on `PATH` | MicroVM hypervisor |
-| `g++` (C++17), `libsqlite3-dev` | Building the C++ daemon |
-| `iproute2` (`ip`), `iptables` | TAP interfaces, NAT, and zero-trust firewall rules |
-| `e2fsprogs` (`e2fsck`, `resize2fs`, `mkfs.ext4`), `truncate` | RootFS expansion & Elastic Volumes |
-| Python 3 with `flask`, `requests`, `werkzeug` | Tenant frontend (`:8080`) and God-Mode Admin (`:9091`) |
-| `ssh`, `nc` (`netcat-openbsd`) | In-browser `xterm.js` Web Console |
-| `nginx`, `cloudflared` (optional) | Public wildcard HTTPS ingress (`*.yourdomain.com`) |
+## 1. Host requirements
 
----
+| Requirement | Why it is needed |
+| --- | --- |
+| Linux host with `/dev/kvm` and KVM access | Hardware virtualization for Firecracker. |
+| `firecracker` on `PATH` | Runs each MicroVM. `utils/download_assets.sh` does **not** install this executable. |
+| `g++` with C++17 support, `libsqlite3-dev` | Builds the C++ daemon and test binary. |
+| `iproute2` (`ip`), `iptables`, `iputils` as needed | TAP creation, forwarding, firewall rules, and guest diagnostics. Root privileges are needed for network setup. |
+| `e2fsprogs` (`e2fsck`, `resize2fs`, `mkfs.ext4`), `coreutils` (`truncate`, `cp`) | RootFS expansion and volume files. |
+| `mount`, `umount`, `chroot` | RootFS Studio DNS edits and interactive chroot. These admin actions require root. |
+| Python 3 and pip | Flask tenant frontend and host admin panel. |
+| Python packages from `requirements.txt` | Flask, Requests, and Werkzeug. |
+| `openssh-client` and `nc` (`netcat-openbsd`) | SSH transport used by the browser console. |
+| Node.js | Runs the dashboard DOM test. |
+| Nginx and `cloudflared` (optional) | Hostname ingress and a public Cloudflare Tunnel. |
 
-## 🔨 Build & Download Assets
+On Debian/Ubuntu, a starting package set is:
 
 ```bash
-# 1. Build the C++ daemon
-cd internal
-g++ -std=c++17 main.cpp -o cryospawn -pthread -lsqlite3
-cd ..
+sudo apt update
+sudo apt install -y build-essential g++ libsqlite3-dev iproute2 iptables \
+  e2fsprogs util-linux openssh-client netcat-openbsd python3 python3-venv \
+  python3-pip nodejs npm
+```
 
-# 2. Download kernel & base rootfs (if not already in vmlinux/ and rootfs/)
+Install Firecracker using its official release or your distribution's supported process. Confirm it runs, and check that `/dev/kvm` is available to the account that starts the daemon.
+
+## 2. Build the daemon and prepare guest assets
+
+From the repository root:
+
+```bash
+python3 -m venv .venv
+. .venv/bin/activate
+pip install -r requirements.txt
+
+bash utils/cryo_server_compile.sh
 bash utils/download_assets.sh
-
-# 3. Install Python dependencies in your virtualenv
-pip install flask requests
 ```
 
----
+The compile helper writes `internal/cryospawn`. The asset helper creates:
 
-## ▶️ Running CryoSpawn
+```text
+vmlinux/ubuntu-vmlinux.bin
+rootfs/ubuntu-rootfs.ext4
+```
 
-### Option A: With the God-Mode Admin Panel (Recommended)
+The script downloads the Firecracker CI `vmlinux-5.10.223` kernel and Ubuntu 22.04 ext4 rootfs for the detected `x86_64` or `aarch64` architecture; its fallbacks are a Firecracker quickstart kernel and Bionic rootfs. These are the defaults consumed by the daemon. They are fetched from upstream at run time, are not checked into this repository, and the script does not verify a pinned checksum.
 
-1. **Terminal 1 — God-Mode Admin Panel (`0.0.0.0:9091`, runs as `root`):**
-   ```bash
-   sudo CRYOSPAWN_ADMIN_PASSWORD="your-strong-password" ../einsteinenv/bin/python admin/app.py
-   ```
-   Open `http://<host-lan-ip>:9091` (or `http://127.0.0.1:9091`), sign in as `hostadmin`, pick your Kernel & RootFS in **RootFS Studio**, and click **Start** on the daemon.
+You may place other kernel and `.ext4` images in `vmlinux/` and `rootfs/`, then select them in the host admin panel. The program does not automatically verify kernel/rootfs ABI compatibility. The guest kernel, userspace, Firecracker release, and snapshot compatibility must be checked together. The script `utils/setup_guest_devtools.sh` installs tools inside an already bootable Ubuntu-style guest; it does not download the separate Ubuntu 24.04 image sometimes used for manual testing.
 
-2. **Terminal 2 — Tenant Dashboard (`0.0.0.0:8080`):**
-   ```bash
-   export CRYOSPAWN_SECRET_KEY="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
-   export CRYOSPAWN_PUBLIC_DOMAIN="zibai.space"   # optional
-   python frontend/app.py
-   ```
+## 3. Start the host admin and tenant dashboard
 
-### Option B: Standalone Daemon + Frontend
+### Start the host admin
+
+The host admin controls the daemon and can mount or modify root filesystems. Restrict its port (`9091`) to trusted host/LAN users with firewall rules. It listens on `0.0.0.0` by default.
+
+Set a strong admin password before launch. The username defaults to `hostadmin`. If no `CRYOSPAWN_ADMIN_PASSWORD` is set, the process generates a random password for that process and prints it at startup; set a password explicitly so restarting the app does not change it.
 
 ```bash
-# Terminal 1: C++ daemon (root)
-sudo ./internal/cryospawn
-
-# Terminal 2: Tenant dashboard
-python frontend/app.py
+export CRYOSPAWN_ADMIN_PASSWORD='use-a-long-random-password'
+sudo --preserve-env=CRYOSPAWN_ADMIN_PASSWORD .venv/bin/python admin/app.py
 ```
 
----
+Optionally set `CRYOSPAWN_ADMIN_SECRET_KEY` as well. If it is unset, the admin app generates a new session secret on every start, invalidating existing admin sessions.
 
-## 🔑 First Login & Preparing a Guest RootFS
+Open `http://127.0.0.1:9091`, sign in as `hostadmin`, open **RootFS Studio** to review/select the kernel and root filesystem, then use **Start** to launch the daemon. Running the admin process as root is necessary for TAP/firewall creation and image mounting. The admin service is a separate Flask development server; do not make it public.
 
-* Open `http://localhost:8080` (first-start default: `admin` / `admin123`—change or remove it via **Settings** or the Admin Panel's **Users & SQLite** page).
-* For **Ubuntu 24.04 Minimal** (`ubuntu-24.04-minimal.ext4`), pair it with **`vmlinux-6.18.51`** in **RootFS Studio**, resize to `3 GB` if installing dev tools, and run [`utils/setup_guest_devtools.sh`](../utils/setup_guest_devtools.sh) inside **`>_ Chroot`** to configure DNS (`1.1.1.1`), `ssh.service`, GCC/G++, Python 3, `nc`, `setsid`, `nano`, and `neofetch`.
+### Start the tenant frontend
 
----
+In another terminal, from the repository root:
 
-## 🧪 Running Tests
+```bash
+export CRYOSPAWN_SECRET_KEY="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
+.venv/bin/python frontend/app.py
+```
+
+Set `CRYOSPAWN_SECRET_KEY` to a stable, private value in a real deployment; a random key generated at every startup invalidates user sessions after restarts. The frontend listens on `0.0.0.0:8080` by default.
+
+Open `http://127.0.0.1:8080`. When the users table is empty, the frontend creates the first account `admin` with password `admin123`. Change this password or create a separate admin account before allowing untrusted access. New registrations receive the `user` role.
+
+### Run the daemon without the host admin
+
+The C++ daemon can also be launched directly:
+
+```bash
+sudo ./internal/cryospawn
+```
+
+The daemon reads `CRYOSPAWN_KERNEL_PATH`, `CRYOSPAWN_ROOTFS_PATH`, `CRYOSPAWN_DB_PATH`, `CRYOSPAWN_BASE_PATH`, and `CRYOSPAWN_BACKEND_PORT`; command-line options `--kernel`, `--rootfs`, and `--port` override the relevant paths/port. It binds to `127.0.0.1`. Start the frontend separately.
+
+## 4. Shared state and secrets
+
+The C++ daemon and Python services use the same `cryospawn.db` by default. Keep the services pointed at the same path if `CRYOSPAWN_DB_PATH` is customized. SQLite WAL sidecar files are created alongside the database.
+
+The daemon requires `X-Internal-Secret` for its API. If `CRYOSPAWN_INTERNAL_SECRET` is absent, the daemon generates a secret and appends it to the repository-root `.env` file. The frontend and admin read that file when forwarding daemon requests. Make sure both processes can read the file; the daemon may start it with owner/group permissions `0640`. Do not publish `.env` or its value.
+
+Key optional settings:
+
+| Setting | Default / effect |
+| --- | --- |
+| `CRYOSPAWN_BASE_PATH` | Daemon project base; otherwise inferred from executable location. |
+| `CRYOSPAWN_KERNEL_PATH`, `CRYOSPAWN_ROOTFS_PATH` | Kernel and base root filesystem selected for new/cold-started VMs. |
+| `CRYOSPAWN_DB_PATH` | Shared database path; defaults to repository-root `cryospawn.db`. |
+| `CRYOSPAWN_BACKEND_PORT` | Daemon port, default `9090` on loopback. |
+| `CRYOSPAWN_BACKEND_URL` | Python service URL for the daemon; defaults to `http://127.0.0.1:<backend port>`. |
+| `CRYOSPAWN_FRONTEND_PORT` | Tenant frontend port, default `8080`. |
+| `CRYOSPAWN_ADMIN_PORT` | Host admin port, default `9091`. |
+| `CRYOSPAWN_ADMIN_USER`, `CRYOSPAWN_ADMIN_PASSWORD` | Host admin credentials; username defaults to `hostadmin`; a random one-time password is generated if unset. |
+| `CRYOSPAWN_SECRET_KEY`, `CRYOSPAWN_ADMIN_SECRET_KEY` | Flask session signing keys for the tenant frontend and host admin respectively. |
+| `CRYOSPAWN_PUBLIC_DOMAIN` | Domain shown in VM links; code default is `zibai.space`. |
+| `CRYOSPAWN_SSH_KEY_PATH` | Optional SSH private key used by web consoles; defaults to `ubuntu-24.04.id_rsa` at repository root. |
+| `CRYOSPAWN_SECURE_COOKIES` | Set to `1` for the tenant session cookie's Secure attribute when served through HTTPS. |
+| `CRYOSPAWN_CORS_ORIGIN` | Optional explicit CORS origin for daemon/frontend API handling. |
+
+## 5. First VM and guest setup
+
+Create a project in the dashboard before deploying a VM into it. A VM receives a writable copy of the selected base image, an isolated `/30` TAP subnet, and the chosen vCPU/memory allocation. Enable SSH, HTTP, or HTTPS only for the guest services you intend to expose. The VM's default root disk is 3 GB.
+
+To install developer tools in a compatible Ubuntu guest, open its web console or connect over SSH, then run the repository script from inside the guest:
+
+```bash
+sudo bash setup_guest_devtools.sh
+```
+
+The script configures basic DNS if the guest has no `nameserver`, adjusts temporary-directory permissions, updates apt, installs compilers/Python/networking tools, and prefers `ssh.service` over socket activation when available. It expects apt repositories and DNS to work from the guest. It is not a substitute for selecting a kernel compatible with the guest image.
+
+For a quick HTTP test, `utils/start_vm_server.sh [port]` creates a simple guest web page and starts Python's HTTP server (default port 80). For port 443, it creates a self-signed certificate and starts a Python HTTPS server. This is a test helper, not a production web server.
+
+## 6. Tests
+
+Install the requirements and create the `.venv` as above, then run:
 
 ```bash
 bash tests/run_tests.sh
-PYTHONPATH=".venv/lib/python3.12/site-packages:." python3.12 -m unittest tests/test_admin_panel.py tests/test_frontend_auth.py
 ```
+
+The script compiles/runs the C++ tests, invokes the Python frontend/admin tests with Python 3.12 from `.venv`, and runs the JavaScript DOM tests with Node.js. The Python step currently assumes `.venv/lib/python3.12/site-packages`; use a Python 3.12 virtual environment for this exact helper.
+
+## Related guides
+
+- [Architecture and design](DESIGN.md)
+- [Host admin panel](ADMIN.md)
+- [Cloudflare Tunnel and Nginx](DNS.md)
+- [Known issues and operational limits](KNOWN-ISSUES.md)

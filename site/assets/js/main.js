@@ -115,7 +115,7 @@
     [0, "<b>create_vm()</b> forks Firecracker; status <b>booting</b> while configure_and_start() runs."],
     [1, "<b>InstanceStart</b> succeeds; status <b>running</b>."],
     [2, "<b>hibernate_vm()</b> pauses, snapshots and kills the process; status <b>hibernated</b>."],
-    [3, "Traffic or POST /wake calls <b>wake_vm()</b>; status <b>waking</b> blocks a second wake."],
+    [3, "Traffic or POST /wake requests a resume; the daemon marks the VM <b>waking</b> while it restores the snapshot."],
     [4, "Snapshot loaded and <b>Resumed</b>; back to <b>running</b>."],
     [5, "Volume attach/detach or /restart calls <b>reboot_vm()</b>; status <b>restarting</b> keeps TAP and disk."],
     [6, "A new Firecracker is forked; status <b>booting</b> again."],
@@ -149,7 +149,7 @@
     $("#c-subnet").textContent = `${ip(0)}/30`;
     $("#c-host").textContent = `${ip(1)}  (on TAP cryo-<hex>)`;
     $("#c-guest").textContent = ip(2);
-    $("#c-mac").textContent = `AA:FC:AC:10:${hex2(Math.floor(slot / 256))}:${hex2(slot % 256)}`;
+    $("#c-mac").textContent = `06:00:AC:10:${hex2(Math.floor(base / 256))}:${hex2((base % 256) + 2)}`;
     $("#c-uuid").textContent = `vm-<8 hex>, random and unique (e.g. vm-da05a06c)`;
     $("#c-api").textContent = `/tmp/cryo-<hex>.socket`;
     $("#c-uds").textContent = `/tmp/cryo-<hex>_22.sock · _80.sock · _443.sock`;
