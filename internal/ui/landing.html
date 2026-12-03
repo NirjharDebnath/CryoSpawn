@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CryoSpawn — Ephemeral Firecracker MicroVMs</title>
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>try{if(localStorage.getItem('cryospawn_theme')==='moonlight')document.documentElement.classList.add('moonlight');}catch(_){}</script>
+    <style>
+        :root {
+            --bg-grad: linear-gradient(180deg, #f3f8fc 0%, #e7f2fa 55%, #ecf6ef 100%);
+            --card-bg: rgba(255, 255, 255, 0.80);
+            --card-border: rgba(186, 220, 243, 0.85);
+            --text-main: #0c2238;
+            --text-muted: #486581;
+            --accent: #0b4f7c;
+            --bar-track: rgba(14, 116, 144, 0.12);
+            --mtn-far: #cbdbe9;
+            --mtn-snow: #ffffff;
+            --meadow-1: #cfe5d7;
+            --meadow-2: #b9d9c6;
+            --pine: #6d9c83;
+            --torii: #c94a4a;
+            --moon-opacity: 0;
+        }
+        html.moonlight {
+            color-scheme: dark;
+            --bg-grad: linear-gradient(180deg, #050d1a 0%, #09182c 58%, #0b1f24 100%);
+            --card-bg: rgba(13, 28, 48, 0.78);
+            --card-border: rgba(56, 189, 248, 0.22);
+            --text-main: #e6f1ff;
+            --text-muted: #94b2d0;
+            --accent: #38bdf8;
+            --bar-track: rgba(56, 189, 248, 0.14);
+            --mtn-far: #132842;
+            --mtn-snow: #93c5fd;
+            --meadow-1: #102b28;
+            --meadow-2: #0c2220;
+            --pine: #2a5a4a;
+            --torii: #e05d5d;
+            --moon-opacity: 0.92;
+        }
+        .cta-primary {
+            background: linear-gradient(135deg, #0b4f7c 0%, #0e6ba8 100%);
+            color: #ffffff;
+            transition: filter 0.15s ease, transform 0.12s ease;
+        }
+        .cta-primary:hover { filter: brightness(1.08); }
+        html.moonlight .cta-primary {
+            background: linear-gradient(135deg, #0284c7 0%, #0ea5e9 100%);
+            box-shadow: 0 6px 20px -5px rgba(14, 165, 233, 0.45);
+        }
+        body {
+            background: var(--bg-grad);
+            color: var(--text-main);
+            transition: background 0.4s ease, color 0.3s ease;
+            overflow-x: hidden;
+        }
+        .glass-card {
+            background: var(--card-bg);
+            border: 1px solid var(--card-border);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            transition: background 0.35s ease, border-color 0.35s ease, transform 0.2s ease;
+        }
+        .glass-card:hover {
+            transform: translateY(-2px);
+        }
+        .muted-copy { color: var(--text-muted); }
+        .fill-bar-track { background: var(--bar-track); }
+        .fill-bar {
+            width: 0%;
+            transition: width 1.2s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+    </style>
+</head>
+<body class="min-h-screen relative antialiased">
+    <!-- Fixed Japanese-Alpine Scenery + Snow Canvas -->
+    <div id="landing-backdrop" aria-hidden="true" style="position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden;">
+        <!-- Crescent Moon (visible in Alpine Moonlight mode) -->
+        <svg viewBox="0 0 120 120" style="position:absolute;top:7%;right:10%;width:84px;height:84px;opacity:var(--moon-opacity);transition:opacity 0.5s ease;">
+            <circle cx="60" cy="60" r="34" fill="#e0f2fe" opacity="0.9"/>
+            <circle cx="74" cy="52" r="30" fill="#07111f"/>
+        </svg>
+        <svg viewBox="0 0 1440 360" preserveAspectRatio="none" style="position:absolute;bottom:0;left:0;width:100%;height:38vh;min-height:220px;opacity:0.55;">
+            <path d="M0,290 L140,165 L260,230 L420,105 L590,225 L760,125 L930,235 L1110,115 L1280,210 L1440,145 L1440,360 L0,360 Z" style="fill:var(--mtn-far);transition:fill 0.4s;"/>
+            <path d="M420,105 L370,145 L402,140 L420,158 L442,140 L472,148 Z" style="fill:var(--mtn-snow);opacity:0.85;"/>
+            <path d="M760,125 L718,158 L746,154 L760,168 L778,154 L802,160 Z" style="fill:var(--mtn-snow);opacity:0.82;"/>
+            <path d="M1110,115 L1065,152 L1094,148 L1110,162 L1130,148 L1158,154 Z" style="fill:var(--mtn-snow);opacity:0.85;"/>
+            <path d="M0,295 Q240,240 480,285 T960,275 T1440,290 L1440,360 L0,360 Z" style="fill:var(--meadow-1);transition:fill 0.4s;"/>
+            <path d="M0,318 Q360,278 720,310 T1440,305 L1440,360 L0,360 Z" style="fill:var(--meadow-2);transition:fill 0.4s;"/>
+            <g transform="translate(1235,242) scale(0.6)" opacity="0.72">
+                <rect x="0" y="0" width="56" height="5" rx="2" style="fill:var(--torii);"/>
+                <rect x="6" y="10" width="44" height="4" rx="1" style="fill:var(--torii);"/>
+                <rect x="12" y="4" width="5" height="34" style="fill:var(--torii);"/>
+                <rect x="39" y="4" width="5" height="34" style="fill:var(--torii);"/>
+            </g>
+            <g style="fill:var(--pine);" opacity="0.65">
+                <polygon points="72,302 82,268 92,302"/>
+                <polygon points="95,306 108,262 121,306"/>
+                <polygon points="126,308 135,278 144,308"/>
+                <polygon points="1310,300 1322,262 1334,300"/>
+                <polygon points="1338,304 1348,274 1358,304"/>
+            </g>
+        </svg>
+        <canvas id="snow-canvas" style="position:absolute;inset:0;width:100%;height:100%;"></canvas>
+    </div>
+
+    <!-- Navbar -->
+    <header class="max-w-[1440px] mx-auto px-6 py-5 flex flex-wrap items-center justify-between gap-4">
+        <div class="flex items-center gap-3">
+            <span class="w-9 h-9 rounded-xl bg-[#0b4f7c] text-white flex items-center justify-center text-lg shadow-sm">❄️</span>
+            <div>
+                <div class="font-bold text-lg tracking-tight leading-none">CryoSpawn</div>
+                <div class="text-[11px] muted-copy mt-0.5">Scale-to-Zero Firecracker MicroVMs</div>
+            </div>
+        </div>
+        <nav class="flex flex-wrap items-center gap-2 sm:gap-2.5" aria-label="Primary Navigation">
+            <a data-pages-path="flow/" href="https://nirjhardebnath.github.io/CryoSpawn/flow/" class="glass-card px-3 py-2 rounded-xl text-xs font-semibold hover:opacity-90 flex items-center gap-1.5">
+                <span>🗺️</span><span>Flow Map</span>
+            </a>
+            <a data-pages-path="docs/" href="https://nirjhardebnath.github.io/CryoSpawn/docs/" class="glass-card px-3 py-2 rounded-xl text-xs font-semibold hover:opacity-90 flex items-center gap-1.5">
+                <span>📚</span><span>Docs</span>
+            </a>
+            <a href="https://github.com/NirjharDebnath/CryoSpawn" target="_blank" rel="noopener" class="glass-card px-3 py-2 rounded-xl text-xs font-semibold hover:opacity-90 hidden sm:inline-flex items-center gap-1.5">
+                <span>GitHub</span><span class="opacity-70">↗</span>
+            </a>
+            <button id="theme-toggle" type="button" onclick="toggleTheme()" class="glass-card px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer">
+                <span id="theme-icon">🌙</span>
+                <span id="theme-label">Moonlight</span>
+            </button>
+            <a data-host-path="/login" href="/login" class="glass-card px-4 py-2 rounded-xl text-xs font-semibold hover:opacity-90">Sign In</a>
+            <a data-host-path="/login?mode=register" href="/login?mode=register" class="cta-primary px-4 py-2 rounded-xl text-xs font-semibold shadow-sm">Get Started</a>
+        </nav>
+    </header>
+
+    <!-- Hero -->
+    <main class="max-w-[1440px] mx-auto px-6 pt-8 pb-20 space-y-14">
+        <section class="text-center max-w-3xl mx-auto space-y-5">
+            <div class="inline-flex items-center gap-2 glass-card px-3.5 py-1.5 rounded-full text-xs font-semibold">
+                <span>❄️</span>
+                <span>Welcome to CryoSpawn &bull; Alpine Cloud MicroVMs</span>
+            </div>
+            <h1 class="text-4xl sm:text-5xl font-extrabold tracking-tight leading-tight">
+                Welcome to CryoSpawn <br><span style="color:var(--accent);">Personal Linux Machines <br></span> At Your Service.
+            </h1>
+            <p class="text-sm sm:text-base muted-copy leading-relaxed">
+                Launch your own isolated Linux environment in less than a second. When you step away,
+                CryoSpawn freezes it safely to disk—using zero memory—and wakes it right back up in a few
+                milliseconds the moment you or an incoming request needs it, complete with private networking,
+                persistent drives, and an instant browser terminal.
+            </p>
+            <div class="flex flex-wrap justify-center gap-3 pt-2">
+                <a data-host-path="/dashboard" href="/dashboard" class="cta-primary px-6 py-3 rounded-xl text-sm font-semibold shadow-md inline-flex items-center gap-2">
+                    <span>Open Users Dashboard</span>
+                    <span>&rarr;</span>
+                </a>
+                <a data-pages-path="flow/" href="https://nirjhardebnath.github.io/CryoSpawn/flow/" class="glass-card px-5 py-3 rounded-xl text-sm font-semibold inline-flex items-center gap-2">
+                    <span>🗺️</span><span>Animated Flow Map</span>
+                </a>
+                <a data-pages-path="docs/" href="https://nirjhardebnath.github.io/CryoSpawn/docs/" class="glass-card px-5 py-3 rounded-xl text-sm font-semibold inline-flex items-center gap-2">
+                    <span>📚</span><span>Zensical Docs</span>
+                </a>
+                <a href="#benchmarks" class="glass-card px-5 py-3 rounded-xl text-sm font-semibold">Benchmarks</a>
+            </div>
+            <div class="pt-1 flex flex-wrap items-center justify-center gap-2 text-xs">
+                <span id="host-status-pill" class="glass-card inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full font-medium muted-copy">
+                    <span id="host-status-dot" class="w-2 h-2 rounded-full bg-amber-400"></span>
+                    <span id="host-status-text">Checking live host status...</span>
+                </span>
+                <button id="host-config-btn" type="button" onclick="configureHostUrl()" class="hidden glass-card px-3 py-1.5 rounded-full font-medium muted-copy hover:opacity-90 cursor-pointer">
+                    Set Host URL
+                </button>
+            </div>
+        </section>
+
+        <!-- Ecosystem Portal Cards -->
+        <section class="grid grid-cols-1 md:grid-cols-3 gap-5">
+            <a data-pages-path="docs/" href="https://nirjhardebnath.github.io/CryoSpawn/docs/" class="glass-card rounded-2xl p-6 space-y-2.5 block group">
+                <div class="flex items-center justify-between">
+                    <span class="text-sm font-bold flex items-center gap-2"><span>📚</span><span>CryoSpawn Docs (Zensical)</span></span>
+                    <span class="text-xs font-semibold" style="color:var(--accent);">Read &rarr;</span>
+                </div>
+                <p class="text-xs muted-copy leading-relaxed">
+                    Complete setup guides, Firecracker &amp; <code class="font-mono">/30</code> networking architecture, Ghost Proxy internals, Cloudflare Tunnel ingress, and HTTP/WebSocket API reference.
+                </p>
+            </a>
+            <a data-pages-path="flow/" href="https://nirjhardebnath.github.io/CryoSpawn/flow/" class="glass-card rounded-2xl p-6 space-y-2.5 block group">
+                <div class="flex items-center justify-between">
+                    <span class="text-sm font-bold flex items-center gap-2"><span>🗺️</span><span>Animated Procedures &amp; Flow Map</span></span>
+                    <span class="text-xs font-semibold" style="color:var(--accent);">Explore &rarr;</span>
+                </div>
+                <p class="text-xs muted-copy leading-relaxed">
+                    Watch every CryoSpawn procedure live—from VM creation, hibernation, and Ghost Proxy wake-on-traffic to <code class="font-mono">iptables</code> links, slot addressing, and teardown.
+                </p>
+            </a>
+            <a data-host-path="/dashboard" href="/dashboard" class="glass-card rounded-2xl p-6 space-y-2.5 block group">
+                <div class="flex items-center justify-between">
+                    <span class="text-sm font-bold flex items-center gap-2"><span>🖥️</span><span>Users Panel &amp; Dashboard</span></span>
+                    <span id="card-host-badge" class="text-xs font-semibold" style="color:var(--accent);">Launch &rarr;</span>
+                </div>
+                <p class="text-xs muted-copy leading-relaxed">
+                    Sign in to your personal workspace when the host is online to create projects, spawn MicroVMs, attach Elastic Volumes, bridge networks, and open <code class="font-mono">xterm.js</code> consoles.
+                </p>
+            </a>
+        </section>
+
+        <!-- Animated Benchmark Showcase -->
+        <section id="benchmarks" class="space-y-5">
+            <div class="flex flex-wrap items-end justify-between gap-2">
+                <div>
+                    <h2 class="text-xl font-bold tracking-tight">Measured Performance Showcase</h2>
+                    <p class="text-xs muted-copy mt-0.5">Real numbers measured on AMD Ryzen 7 5800HS (16 cores, 14.52 GB RAM, ext4, Linux 7.0).</p>
+                </div>
+                <span class="text-[11px] font-mono muted-copy">1 vCPU &bull; 512 MiB RAM &bull; Ubuntu 24.04</span>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                <div class="glass-card rounded-2xl p-5 space-y-3">
+                    <div class="flex items-center justify-between text-xs font-semibold muted-copy">
+                        <span>WARM SNAPSHOT WAKE</span>
+                        <span>POST /wake</span>
+                    </div>
+                    <div class="text-3xl font-extrabold"><span class="count-up" data-target="6.65" data-decimals="2">0</span> <span class="text-base font-semibold muted-copy">ms</span></div>
+                    <div class="fill-bar-track h-2 rounded-full overflow-hidden"><div class="fill-bar h-full rounded-full bg-emerald-500" data-width="96%"></div></div>
+                    <p class="text-xs muted-copy">Sub-10 ms Firecracker memory snapshot restore with 2 ms API socket polling.</p>
+                </div>
+
+                <div class="glass-card rounded-2xl p-5 space-y-3">
+                    <div class="flex items-center justify-between text-xs font-semibold muted-copy">
+                        <span>GHOST PROXY AUTO-WAKE</span>
+                        <span>Hibernated &rarr; SSH</span>
+                    </div>
+                    <div class="text-3xl font-extrabold"><span class="count-up" data-target="162.96" data-decimals="2">0</span> <span class="text-base font-semibold muted-copy">ms</span></div>
+                    <div class="fill-bar-track h-2 rounded-full overflow-hidden"><div class="fill-bar h-full rounded-full bg-sky-500" data-width="90%"></div></div>
+                    <p class="text-xs muted-copy">End-to-end wake from 0 MB RAM to an authenticated SSH command.</p>
+                </div>
+
+                <div class="glass-card rounded-2xl p-5 space-y-3">
+                    <div class="flex items-center justify-between text-xs font-semibold muted-copy">
+                        <span>GHOST PROXY THROUGHPUT</span>
+                        <span>0.58 ms p50</span>
+                    </div>
+                    <div class="text-3xl font-extrabold"><span class="count-up" data-target="1272.9" data-decimals="1">0</span> <span class="text-base font-semibold muted-copy">req/s</span></div>
+                    <div class="fill-bar-track h-2 rounded-full overflow-hidden"><div class="fill-bar h-full rounded-full bg-indigo-500" data-width="88%"></div></div>
+                    <p class="text-xs muted-copy">Single-thread <code class="font-mono">poll()</code> bidirectional UDS/TCP relay with 2,048 max connections.</p>
+                </div>
+
+                <div class="glass-card rounded-2xl p-5 space-y-3">
+                    <div class="flex items-center justify-between text-xs font-semibold muted-copy">
+                        <span>COLD BOOT (INSTANCE START)</span>
+                        <span>1,859 ms SSH</span>
+                    </div>
+                    <div class="text-3xl font-extrabold"><span class="count-up" data-target="693.32" data-decimals="2">0</span> <span class="text-base font-semibold muted-copy">ms</span></div>
+                    <div class="fill-bar-track h-2 rounded-full overflow-hidden"><div class="fill-bar h-full rounded-full bg-cyan-500" data-width="80%"></div></div>
+                    <p class="text-xs muted-copy">Full Ubuntu 24.04 kernel boot with quiet serial args and kernel copy_file_range.</p>
+                </div>
+
+                <div class="glass-card rounded-2xl p-5 space-y-3">
+                    <div class="flex items-center justify-between text-xs font-semibold muted-copy">
+                        <span>INTER-VM L3 PING RTT</span>
+                        <span>/30 TAP Bridge</span>
+                    </div>
+                    <div class="text-3xl font-extrabold"><span class="count-up" data-target="0.526" data-decimals="3">0</span> <span class="text-base font-semibold muted-copy">ms</span></div>
+                    <div class="fill-bar-track h-2 rounded-full overflow-hidden"><div class="fill-bar h-full rounded-full bg-teal-500" data-width="94%"></div></div>
+                    <p class="text-xs muted-copy">Sub-millisecond VM-to-VM routing with AF_PACKET wake-on-packet for sleeping peers.</p>
+                </div>
+
+                <div class="glass-card rounded-2xl p-5 space-y-3">
+                    <div class="flex items-center justify-between text-xs font-semibold muted-copy">
+                        <span>HIBERNATED RAM SAVED</span>
+                        <span>512 MB &rarr; 0 MB</span>
+                    </div>
+                    <div class="text-3xl font-extrabold"><span class="count-up" data-target="100" data-decimals="0">0</span><span class="text-base font-semibold muted-copy">% freed</span></div>
+                    <div class="fill-bar-track h-2 rounded-full overflow-hidden"><div class="fill-bar h-full rounded-full bg-amber-500" data-width="100%"></div></div>
+                    <p class="text-xs muted-copy">Memory snapshots flush to disk in ~1.01 s; 0 bytes of host RAM consumed while asleep.</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- Platform Capacity & Architecture Numbers -->
+        <section class="glass-card rounded-2xl p-6 sm:p-8 space-y-6">
+            <div>
+                <h2 class="text-lg font-bold">Engine &amp; Capacity Specifications</h2>
+                <p class="text-xs muted-copy mt-0.5">Built for dense multi-tenant microVM orchestration on a single Linux host.</p>
+            </div>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-6 text-center">
+                <div>
+                    <div class="text-2xl sm:text-3xl font-extrabold"><span class="count-up" data-target="16384" data-decimals="0">0</span></div>
+                    <div class="text-xs muted-copy mt-1">Isolated <code class="font-mono">/30</code> Subnets</div>
+                </div>
+                <div>
+                    <div class="text-2xl sm:text-3xl font-extrabold"><span class="count-up" data-target="2048" data-decimals="0">0</span></div>
+                    <div class="text-xs muted-copy mt-1">Concurrent Ghost Proxies</div>
+                </div>
+                <div>
+                    <div class="text-2xl sm:text-3xl font-extrabold"><span class="count-up" data-target="512" data-decimals="0">0</span></div>
+                    <div class="text-xs muted-copy mt-1">Socket Accept Backlog</div>
+                </div>
+                <div>
+                    <div class="text-2xl sm:text-3xl font-extrabold"><span class="count-up" data-target="32" data-decimals="0">0</span></div>
+                    <div class="text-xs muted-copy mt-1">Daemon HTTP Worker Threads</div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Features Grid -->
+        <section class="grid grid-cols-1 md:grid-cols-2 gap-5">
+            <div class="glass-card rounded-2xl p-6 space-y-2">
+                <div class="text-sm font-bold">🔐 Zero-Trust &amp; Cross-User Peering</div>
+                <p class="text-xs muted-copy leading-relaxed">
+                    Every VM lives in an isolated <code class="font-mono">/30</code> TAP subnet. Connect VMs across projects or share access with other users using single-use, SHA-256 hashed peering tokens—with mutual peer badges and instant revocation.
+                </p>
+            </div>
+            <div class="glass-card rounded-2xl p-6 space-y-2">
+                <div class="text-sm font-bold">⏱️ Cron-Aligned Sleep &amp; Auto-Clock Sync</div>
+                <p class="text-xs muted-copy leading-relaxed">
+                    Schedule exact 5-field <code class="font-mono">wake_cron</code> and <code class="font-mono">sleep_cron</code> windows for background jobs. Woken VMs automatically resync their guest UTC clock over SSH so TLS, <code class="font-mono">apt</code>, and cron never drift.
+                </p>
+            </div>
+            <div class="glass-card rounded-2xl p-6 space-y-2">
+                <div class="text-sm font-bold">💻 Persistent <code class="font-mono">tmux</code> Multi-Tab Consoles</div>
+                <p class="text-xs muted-copy leading-relaxed">
+                    Open multiple <code class="font-mono">xterm.js</code> tabs across VMs. Closing a browser tab only detaches <code class="font-mono">ssh</code>—your builds and logs keep running inside <code class="font-mono">tmux</code>, even across hibernation.
+                </p>
+            </div>
+            <div class="glass-card rounded-2xl p-6 space-y-2">
+                <div class="text-sm font-bold">💾 Elastic Ext4 Volumes &amp; Live Telemetry</div>
+                <p class="text-xs muted-copy leading-relaxed">
+                    Attach persistent <code class="font-mono">ext4</code> block volumes across VM lifecycles, expose HTTP/SSH over Ghost Proxy + Cloudflare Tunnel, and monitor live CPU, RAM RSS, TAP throughput, and sparse disk usage.
+                </p>
+            </div>
+        </section>
+    </main>
+
+    <script>
+        function applyTheme(dark) {
+            document.documentElement.classList.toggle('moonlight', dark);
+            document.getElementById('theme-icon').textContent = dark ? '☀️' : '🌙';
+            document.getElementById('theme-label').textContent = dark ? 'Daylight' : 'Moonlight';
+            try { localStorage.setItem('cryospawn_theme', dark ? 'moonlight' : 'daylight'); } catch (_) {}
+        }
+        function toggleTheme() {
+            applyTheme(!document.documentElement.classList.contains('moonlight'));
+        }
+        (function initTheme() {
+            let saved = '';
+            try { saved = localStorage.getItem('cryospawn_theme') || ''; } catch (_) {}
+            if (saved === 'moonlight') applyTheme(true);
+        })();
+
+        // Static GitHub Pages vs Live Host link & reachability wiring
+        const DEFAULT_LIVE_HOST = 'https://cryospawn.zibai.space';
+        const PAGES_BASE = 'https://nirjhardebnath.github.io/CryoSpawn/';
+        const isStaticPagesHost = (
+            window.location.protocol === 'file:' ||
+            window.location.hostname.endsWith('github.io')
+        );
+
+        function getConfiguredHostUrl() {
+            if (!isStaticPagesHost) return window.location.origin;
+            try {
+                const params = new URLSearchParams(window.location.search);
+                const paramHost = (params.get('host') || '').trim();
+                if (paramHost && /^https?:\/\//i.test(paramHost)) {
+                    const clean = paramHost.replace(/\/+$/, '');
+                    localStorage.setItem('cryospawn_host_url', clean);
+                    return clean;
+                }
+                const saved = (localStorage.getItem('cryospawn_host_url') || '').trim();
+                if (saved && /^https?:\/\//i.test(saved)) return saved.replace(/\/+$/, '');
+            } catch (_) {}
+            return DEFAULT_LIVE_HOST;
+        }
+
+        function getPagesRoot() {
+            if (window.location.protocol === 'file:') return './';
+            if (window.location.hostname.endsWith('github.io')) {
+                const seg = window.location.pathname.split('/').filter(Boolean)[0] || '';
+                return seg ? ('/' + seg + '/') : '/';
+            }
+            return PAGES_BASE;
+        }
+
+        function updatePortalLinks() {
+            const hostBase = getConfiguredHostUrl();
+            const pagesRoot = getPagesRoot();
+            document.querySelectorAll('[data-pages-path]').forEach((el) => {
+                const rel = el.getAttribute('data-pages-path') || '';
+                el.setAttribute('href', pagesRoot + rel);
+            });
+            document.querySelectorAll('[data-host-path]').forEach((el) => {
+                const path = el.getAttribute('data-host-path') || '/';
+                el.setAttribute('href', isStaticPagesHost ? (hostBase + path) : path);
+            });
+            const cfgBtn = document.getElementById('host-config-btn');
+            if (cfgBtn) cfgBtn.classList.toggle('hidden', !isStaticPagesHost);
+        }
+
+        function setHostStatus(state, label) {
+            const dot = document.getElementById('host-status-dot');
+            const txt = document.getElementById('host-status-text');
+            const badge = document.getElementById('card-host-badge');
+            if (dot) {
+                dot.className = 'w-2 h-2 rounded-full ' + (
+                    state === 'online' ? 'bg-emerald-500' : (state === 'offline' ? 'bg-slate-400' : 'bg-amber-400')
+                );
+            }
+            if (txt) txt.textContent = label;
+            if (badge) {
+                badge.textContent = state === 'online' ? 'Online →' : (state === 'offline' ? 'Offline' : 'Launch →');
+            }
+        }
+
+        function probeLiveHost() {
+            const hostBase = getConfiguredHostUrl();
+            let hostLabel = hostBase.replace(/^https?:\/\//i, '');
+            if (!isStaticPagesHost) {
+                setHostStatus('online', `Live Host Online · ${window.location.host}`);
+                return;
+            }
+            setHostStatus('checking', `Checking live host (${hostLabel})...`);
+            let settled = false;
+            const img = new Image();
+            const timer = setTimeout(() => {
+                if (settled) return;
+                settled = true;
+                setHostStatus('offline', `Host Offline (${hostLabel}) · Browsing static GitHub Pages`);
+            }, 3500);
+            img.onload = () => {
+                if (settled) return;
+                settled = true;
+                clearTimeout(timer);
+                setHostStatus('online', `Host Online · ${hostLabel}`);
+            };
+            img.onerror = () => {
+                if (settled) return;
+                settled = true;
+                clearTimeout(timer);
+                setHostStatus('offline', `Host Offline (${hostLabel}) · Browsing static GitHub Pages`);
+            };
+            img.src = `${hostBase}/favicon.svg?probe=${Date.now()}`;
+        }
+
+        function configureHostUrl() {
+            const current = getConfiguredHostUrl();
+            const next = window.prompt('Enter your live CryoSpawn host URL (e.g. https://cryospawn.zibai.space):', current);
+            if (!next) return;
+            const cleaned = next.trim().replace(/\/+$/, '');
+            if (!/^https?:\/\//i.test(cleaned)) {
+                alert('Please enter a valid http:// or https:// URL.');
+                return;
+            }
+            try { localStorage.setItem('cryospawn_host_url', cleaned); } catch (_) {}
+            updatePortalLinks();
+            probeLiveHost();
+        }
+
+        updatePortalLinks();
+        probeLiveHost();
+
+        // Count-up & filling bar animations
+        function animateNumbers() {
+            document.querySelectorAll('.fill-bar').forEach(bar => {
+                bar.style.width = bar.dataset.width || '100%';
+            });
+            document.querySelectorAll('.count-up').forEach(el => {
+                if (el.dataset.done) return;
+                el.dataset.done = '1';
+                const target = parseFloat(el.dataset.target || '0');
+                const dec = parseInt(el.dataset.decimals || '0', 10);
+                const start = performance.now();
+                const dur = 950;
+                function step(now) {
+                    const p = Math.min(1, (now - start) / dur);
+                    const eased = 1 - Math.pow(1 - p, 3);
+                    const val = target * eased;
+                    el.textContent = dec > 0 ? val.toFixed(dec) : Math.round(val).toLocaleString();
+                    if (p < 1) requestAnimationFrame(step);
+                    else el.textContent = dec > 0 ? target.toFixed(dec) : target.toLocaleString();
+                }
+                requestAnimationFrame(step);
+            });
+        }
+        if ('IntersectionObserver' in window) {
+            const obs = new IntersectionObserver((entries) => {
+                if (entries.some(e => e.isIntersecting)) { animateNumbers(); obs.disconnect(); }
+            }, { threshold: 0.1 });
+            const sec = document.getElementById('benchmarks');
+            if (sec) obs.observe(sec);
+            setTimeout(animateNumbers, 600);
+        } else {
+            animateNumbers();
+        }
+
+        // Gentle Snowfall (❄️ and ❅)
+        (function initSnow() {
+            if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+            const canvas = document.getElementById('snow-canvas');
+            const ctx = canvas && canvas.getContext('2d');
+            if (!ctx) return;
+            const resize = () => { canvas.width = window.innerWidth; canvas.height = window.innerHeight; };
+            resize();
+            window.addEventListener('resize', resize);
+            const flakes = Array.from({ length: 26 }, (_, i) => ({
+                x: Math.random() * canvas.width,
+                y: Math.random() * canvas.height,
+                size: 10 + Math.random() * 8,
+                vy: 0.25 + Math.random() * 0.4,
+                vx: (Math.random() - 0.5) * 0.25,
+                a: 0.3 + Math.random() * 0.35,
+                glyph: (i % 3 === 0) ? '❅' : '❄️'
+            }));
+            function tick() {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                const dark = document.documentElement.classList.contains('moonlight');
+                ctx.fillStyle = dark ? '#bae6fd' : '#7dd3fc';
+                for (const f of flakes) {
+                    f.y += f.vy;
+                    f.x += f.vx + Math.sin(f.y * 0.015) * 0.15;
+                    if (f.y > canvas.height + 16) { f.y = -16; f.x = Math.random() * canvas.width; }
+                    if (f.x > canvas.width + 16) f.x = -16;
+                    if (f.x < -16) f.x = canvas.width + 16;
+                    ctx.globalAlpha = f.a;
+                    ctx.font = `${f.size}px sans-serif`;
+                    ctx.fillText(f.glyph, f.x, f.y);
+                }
+                ctx.globalAlpha = 1;
+                requestAnimationFrame(tick);
+            }
+            requestAnimationFrame(tick);
+        })();
+    </script>
+</body>
+</html>
