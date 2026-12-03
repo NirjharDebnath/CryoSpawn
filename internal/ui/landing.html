@@ -152,7 +152,7 @@
                 persistent drives, and an instant browser terminal.
             </p>
             <div class="flex flex-wrap justify-center gap-3 pt-2">
-                <a data-host-path="/dashboard" href="/dashboard" class="cta-primary px-6 py-3 rounded-xl text-sm font-semibold shadow-md inline-flex items-center gap-2">
+                <a data-host-path="/login" href="/login" class="cta-primary px-6 py-3 rounded-xl text-sm font-semibold shadow-md inline-flex items-center gap-2">
                     <span>Open Users Dashboard</span>
                     <span>&rarr;</span>
                 </a>
@@ -195,7 +195,7 @@
                     Watch every CryoSpawn procedure live—from VM creation, hibernation, and Ghost Proxy wake-on-traffic to <code class="font-mono">iptables</code> links, slot addressing, and teardown.
                 </p>
             </a>
-            <a data-host-path="/dashboard" href="/dashboard" class="glass-card rounded-2xl p-6 space-y-2.5 block group">
+            <a data-host-path="/login" href="/login" class="glass-card rounded-2xl p-6 space-y-2.5 block group">
                 <div class="flex items-center justify-between">
                     <span class="text-sm font-bold flex items-center gap-2"><span>🖥️</span><span>Users Panel &amp; Dashboard</span></span>
                     <span id="card-host-badge" class="text-xs font-semibold" style="color:var(--accent);">Launch &rarr;</span>
@@ -380,7 +380,7 @@
                 const seg = window.location.pathname.split('/').filter(Boolean)[0] || '';
                 return seg ? ('/' + seg + '/') : '/';
             }
-            return PAGES_BASE;
+            return '/';
         }
 
         function updatePortalLinks() {
@@ -417,7 +417,18 @@
             const hostBase = getConfiguredHostUrl();
             let hostLabel = hostBase.replace(/^https?:\/\//i, '');
             if (!isStaticPagesHost) {
-                setHostStatus('online', `Live Host Online · ${window.location.host}`);
+                setHostStatus('checking', `Checking live host (${window.location.host})...`);
+                fetch('/api/auth/me', { cache: 'no-store' })
+                    .then((res) => {
+                        if (res.status === 200 || res.status === 401) {
+                            setHostStatus('online', `Live Host Online · ${window.location.host}`);
+                        } else {
+                            setHostStatus('offline', `Host Offline (${window.location.host}) · Docs & Flow Map available`);
+                        }
+                    })
+                    .catch(() => {
+                        setHostStatus('offline', `Host Offline (${window.location.host}) · Docs & Flow Map available`);
+                    });
                 return;
             }
             setHostStatus('checking', `Checking live host (${hostLabel})...`);
