@@ -9,7 +9,7 @@ CS.NODES = {
   browser: { x: 95,  y: 100, label: "Browser",       sub: "cryo-<hex>.cryo",  icon: "bi-globe2",          c: "--ice"  },
   ssh:     { x: 95,  y: 230, label: "SSH client",    sub: "nc -U socket",     icon: "bi-terminal",        c: "--ice"  },
   dash:    { x: 95,  y: 360, label: "Dashboard",     sub: "Flask :8080 · curl",        icon: "bi-window-sidebar",  c: "--ice"  },
-  nginx:   { x: 310, y: 100, label: "Nginx",         sub: "*.cryo :80/:443",  icon: "bi-signpost-split",  c: "--ice", lamp: true },
+  nginx:   { x: 310, y: 100, label: "Nginx",         sub: "host routing · :80",  icon: "bi-signpost-split",  c: "--ice", lamp: true },
   uds:     { x: 500, y: 100, label: "Unix sockets",  sub: "/tmp/*.sock",      icon: "bi-plug",            c: "--ice", lamp: true },
   ghost:   { x: 690, y: 100, label: "Ghost Proxy",   sub: "proxy.hpp",        icon: "bi-shuffle",         c: "--wake", lamp: true },
   api:     { x: 310, y: 300, label: "REST API",      sub: ":9090 · main.cpp", icon: "bi-braces",          c: "--ice", lamp: true },
@@ -135,7 +135,7 @@ CS.SCENARIOS = [
     steps: [
       { t: "The dashboard sends POST /api/vms with name, vcpus, mem_mib, expose_ssh/http/https, project and rootfs_gb (default 3). Flask checks the session and forwards it to :9090 with X-User-ID and X-Role headers.", ref: "main.cpp · POST /api/vms", p: ["e-dash-api"] },
       { t: "create_vm() takes the lock and asks SQLite for the next free slot: slot 0.", ref: "database.hpp · get_next_free_slot()", p: [["e-api-mgr", "e-mgr-db", "-e-mgr-db"]] },
-      { t: "Slot math: base = slot × 4 → host 172.16.0.1, guest 172.16.0.2, MAC AA:FC:AC:10:00:00. A random UUID (say vm-da05a06c) names everything else: TAP cryo-da05a06c, API socket /tmp/cryo-da05a06c.socket.", ref: "orchestrator.hpp · create_vm()", f: ["mgr"] },
+      { t: "Slot math: base = slot × 4 → host 172.16.0.1, guest 172.16.0.2, MAC 06:00:AC:10:00:02. A random UUID (say vm-da05a06c) names the TAP cryo-da05a06c and API socket /tmp/cryo-da05a06c.socket.", ref: "orchestrator.hpp · create_vm()", f: ["mgr"] },
       { t: "setup_cryo_network(): ip tuntap add cryo-da05a06c, ip addr add 172.16.0.1/30, link up, FORWARD TAP → internet ACCEPT.", ref: "network.hpp · setup_cryo_network()", p: [["e-mgr-nf", "e-nf-tap0"]], s: { tap: { 0: true } } },
       { t: "fork() + execlp firecracker --api-sock /tmp/cryo-da05a06c.socket. The child calls setsid() and sends stdio to /dev/null.", ref: "orchestrator.hpp · create_vm()", p: ["e-mgr-vm0"], s: { vm: { 0: "booting" } } },
       { t: "db.insert_vm() records slot 0 with its UUID, name and status booting.", ref: "database.hpp · insert_vm()", p: ["e-mgr-db"] },
@@ -154,7 +154,7 @@ CS.SCENARIOS = [
     setup: RUN0,
     steps: [
       { t: "The dashboard sends POST /api/vms/vm-da05a06c/hibernate. The handler maps the UUID to slot 0 and checks ownership.", ref: "main.cpp · POST /api/vms/:id/hibernate", p: ["e-dash-api"] },
-      { t: "hibernate_vm(slot 0) takes the lock. Only a VM whose status is running can be frozen.", ref: "orchestrator.hpp · hibernate_vm()", p: ["e-api-mgr"] },
+      { t: "hibernate_vm(slot 0) checks under the manager lock that the VM is running; it then pauses Firecracker and writes snapshot files.", ref: "orchestrator.hpp · hibernate_vm()", p: ["e-api-mgr"] },
       { t: "PATCH /vm {state: Paused}: the guest's vCPUs stop.", ref: "orchestrator.hpp · hibernate_vm()", p: ["e-mgr-vm0"], s: { vm: { 0: "paused" } } },
       { t: "PUT /snapshot/create (Full): CPU and device state go to cryo-da05a06c_state.snap, guest RAM to cryo-da05a06c_mem.ram.", ref: "orchestrator.hpp · hibernate_vm()", p: ["e-vm0-inst"], s: { snap: { 0: true } } },
       { t: "Status is set to hibernated in memory and SQLite before the kill, so the Reaper keeps the files.", ref: "orchestrator.hpp · hibernate_vm()", p: ["e-mgr-db"] },
@@ -169,11 +169,11 @@ CS.SCENARIOS = [
     summary: "A request to a sleeping VM is caught by its Ghost Proxy, which restores the VM from the snapshot and then forwards the request.",
     setup: Object.assign({}, RUN0, { vm: { 0: "hibernated" }, snap: { 0: true } }),
     steps: [
-      { t: "The browser resolves cryo-da05a06c.cryo to 127.0.0.1 (/etc/hosts) and sends GET to Nginx on port 80.", ref: "DESIGN.md · Nginx ingress", p: ["e-br-ng"] },
-      { t: "The Nginx helper accepts cryo-<8 hex>.<domain> (and legacy vm<number>.cryo) hostnames, then routes the UUID hostname to /tmp/cryo-da05a06c_80.sock.", ref: "nginx/server.sh", p: ["e-ng-uds"] },
+      { t: "The browser resolves cryo-da05a06c.example.com through DNS (or a local hosts entry) and sends GET to Nginx on port 80.", ref: "docs/DNS.md · VM hostname format", p: ["e-br-ng"] },
+      { t: "The Nginx helper accepts cryo-<8 lowercase hex>.<domain> (and legacy vm<number>.cryo) hostnames, then routes the VM hostname to /tmp/cryo-da05a06c_80.sock.", ref: "nginx/server.sh", p: ["e-ng-uds"] },
       { t: "The Ghost Proxy accept()s the connection and starts a handle_proxy_client thread.", ref: "proxy.hpp · run_ghost_proxy()", p: ["e-uds-gh"] },
       { t: "status_fn reports hibernated, so wake_fn calls wake_vm(slot 0).", ref: "proxy.hpp · handle_proxy_client()", p: ["e-gh-mgr"] },
-      { t: "wake_vm marks the VM waking (blocking concurrent wakes) and forks a fresh Firecracker on /tmp/cryo-da05a06c.socket.", ref: "orchestrator.hpp · wake_vm()", p: ["e-mgr-db", "e-mgr-vm0"], s: { vm: { 0: "waking" } } },
+      { t: "wake_vm marks the VM waking before it forks a fresh Firecracker on /tmp/cryo-da05a06c.socket.", ref: "orchestrator.hpp · wake_vm()", p: ["e-mgr-db", "e-mgr-vm0"], s: { vm: { 0: "waking" } } },
       { t: "PUT /snapshot/load restores CPU state and memory from the snapshot files.", ref: "orchestrator.hpp · wake_vm()", p: ["-e-vm0-inst"] },
       { t: "PATCH /vm {state: Resumed}. Status becomes running.", ref: "orchestrator.hpp · wake_vm()", p: ["e-mgr-vm0", "e-mgr-db"], s: { vm: { 0: "running" } } },
       { t: "The Ghost Proxy waits 500 ms, then connect()s to 172.16.0.2:80, retrying every 200 ms up to 50 times.", ref: "proxy.hpp · handle_proxy_client()", p: [["e-gh-tap0", "e-tap0-vm0"]] },
@@ -219,7 +219,7 @@ CS.SCENARIOS = [
     setup: RUN01,
     steps: [
       { t: "The Firecracker process for VM 1 exits unexpectedly.", ref: "", f: ["vm1"], s: { vm: { 1: "dead" } } },
-      { t: "Reaper: waitpid(-1, WNOHANG) returns that PID. Status is running, so the VM is treated as dead.", ref: "orchestrator.hpp · start_reaper()", p: ["e-mgr-reaper"] },
+      { t: "Reaper: waitpid() reports the tracked Firecracker child has exited. Status is running, so the VM is treated as dead.", ref: "orchestrator.hpp · start_reaper()", p: ["e-mgr-reaper"] },
       { t: "Adopted VMs (not children of this daemon) are checked with kill(pid, 0) in the same 2-second loop.", ref: "orchestrator.hpp · start_reaper()", f: ["reaper"] },
       { t: "cleanup_vm_resources(): remove links, delete its TAP, delete disk and snapshot files and sockets, delete the DB row.", ref: "orchestrator.hpp · cleanup_vm_resources()", p: [["e-mgr-nf", "e-nf-tap1"], "e-vm1-inst", "e-reaper-db"], s: { vm: { 1: "absent" }, tap: { 1: false }, disk: { 1: false }, sock: { 1: false } } }
     ]

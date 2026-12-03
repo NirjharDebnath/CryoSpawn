@@ -1,47 +1,60 @@
-# 💻 Web Console (`xterm.js`)
+# Browser SSH console
 
-CryoSpawn provides a full interactive Linux terminal directly inside the browser—no local `ssh` client, `ProxyCommand`, or open SSH ports (`22`/`2200`) required. It works seamlessly over LAN and through **Cloudflare Tunnels + Nginx** (`wss://cryospawn.<domain>/ws/console/<uuid>`).
+The tenant dashboard includes an interactive SSH terminal rendered with `xterm.js`. It carries SSH over an authenticated WebSocket and a local PTY; it does not expose a guest's port 22 as a browser TCP connection.
 
----
+## Connection path
 
-## Architecture & Data Flow
-
-```text
-[ Browser: xterm.js + FitAddon ]
-        │  WebSocket (ws:// or wss://)
-        │  Path: /ws/console/vm-da05a06c
-        │  Auth: Flask session cookie
-        ▼
-[ Nginx (:80) ]  (Upgrade + Connection "upgrade" headers)
-        │
-        ▼
-[ Flask Frontend (frontend/app.py :8080) ]
-        │  1. Verifies session['user_id']
-        │  2. Validates UUID regex: ^(?:vm-)?[a-fA-F0-9]{4,64}\Z
-        │  3. Queries Daemon GET /api/vms/<uuid> with X-User-ID & X-Role
-        │     -> Rejects 403 if caller does not own VM (unless admin)
-        │     -> Rejects 400 if ssh_exposed is false
-        ▼
-[ frontend/ws_console.py ]
-        │  1. Completes RFC 6455 handshake (101 Switching Protocols)
-        │  2. Spawns `ssh -tt -o ProxyCommand="nc -U /tmp/cryo-<hex>_22.sock" root@localhost` in a PTY
-        ▼
-[ Ghost Proxy (_22.sock) ] ──► (Wakes VM if hibernated) ──► [ VM sshd (172.16.x.2:22) ]
+```mermaid
+sequenceDiagram
+    participant X as Browser xterm.js
+    participant N as Optional Nginx
+    participant F as Flask frontend
+    participant D as C++ daemon
+    participant P as Python PTY + ssh
+    participant G as Ghost Proxy :22
+    participant V as Guest sshd
+    X->>N: WebSocket /ws/console/<uuid> (optional proxy)
+    N->>F: Upgrade + tenant session cookie
+    F->>D: GET /api/vms/<uuid> with server-side identity headers
+    D-->>F: VM details or authorization error
+    F->>F: Require SSH exposure and complete WebSocket handshake
+    F->>P: Spawn ssh -tt in a PTY
+    P->>G: nc -U /tmp/cryo-<hex>_22.sock
+    G->>V: Start/resume VM if needed, then connect to guest :22
+    V-->>X: Terminal output relayed back over the WebSocket
 ```
 
----
+Nginx is optional for local use. For HTTPS deployments, Nginx must forward the WebSocket `Upgrade` and `Connection` headers and allow long-lived connections; `nginx/server.sh` configures this for the platform hostnames.
 
-## Key Components
+## Authentication and access checks
 
-### 1. Zero-Dependency RFC 6455 Bridge ([`frontend/ws_console.py`](../frontend/ws_console.py))
-* Uses Python's standard library (`pty`, `select`, `termios`, `fcntl`, `socket`, `hashlib`)—no `flask-sock`, `simple-websocket`, or `paramiko` required.
-* **Bidirectional framing:** Reads PTY output and pushes UTF-8 WebSocket text frames to `xterm.js`; reads browser JSON messages (`{"type": "input", "data": "..."}` and `{"type": "resize", "cols": N, "rows": M}`) and applies `TIOCSWINSZ` + `SIGWINCH` to the PTY.
-* **Authentication:** Uses `ubuntu-24.04.id_rsa` if present in the project root, and falls back seamlessly to interactive password prompts inside `xterm.js` if the guest image uses password login.
+1. The dashboard route `/console/<uuid>` requires a tenant login session.
+2. The WebSocket route `/ws/console/<uuid>` verifies the session again.
+3. The frontend asks the daemon for the VM using server-generated `X-User-ID`, `X-Role`, and `X-Internal-Secret` headers. The daemon enforces ownership; an admin can access global VMs according to its API rules.
+4. Console access is refused unless `ssh_exposed` is enabled on that VM.
 
-### 2. Werkzeug 3.x & Socket Shutdown Details
-* **Dual route registration:** Werkzeug 3.x rejects `Upgrade: websocket` requests with `400 WebsocketMismatch` unless the route specifies `websocket=True`. [`ws_console`](../frontend/app.py) registers both `websocket=True` and `websocket=False` so WebSocket upgrades succeed while plain HTTP probes still receive clean `401`/`403`/`426` JSON errors.
-* **Clean socket teardown (`shutdown(SHUT_RDWR)`):** Because Werkzeug's `rfile`/`wfile` keep `_io_refs > 0` on the underlying socket, calling `sock.close()` alone leaves the TCP fd open and causes Werkzeug to write `HTTP/1.1 204` bytes onto the WebSocket stream (`Invalid frame header` in Chrome). Calling `sock.shutdown(socket.SHUT_RDWR)` before `sock.close()` prevents any HTTP bytes from leaking onto the WebSocket.
+The frontend accepts UUID-like identifiers with or without the `vm-` prefix, then uses the canonical VM UUID returned by the daemon to select `/tmp/cryo-<hex>_22.sock`. A stopped VM can cold-start; a hibernated VM can resume from snapshot when a connection reaches the proxy.
 
-### 3. UI Entry Points
-* **In-page Modal:** Click **`>_ Console`** on any VM row with **SSH (Port 22)** enabled in [`internal/ui/project.html`](../internal/ui/project.html) (`running`, `hibernated`, or `stopped`—Ghost Proxy auto-wakes sleeping VMs).
-* **Standalone Full-Screen Tab:** Click **Pop out ↗** or visit `/console/<uuid>` ([`internal/ui/console.html`](../internal/ui/console.html)).
+## What the bridge does
+
+`frontend/ws_console.py` implements the WebSocket framing and handshake using Python's standard library. The browser sends terminal input and resize messages. The server:
+
+- Creates a PTY and starts OpenSSH with `-tt`.
+- Uses `nc -U` as the SSH `ProxyCommand` to connect to the VM's SSH Unix socket.
+- Includes `CRYOSPAWN_SSH_KEY_PATH` (default `ubuntu-24.04.id_rsa`) when that file exists; otherwise OpenSSH can prompt for guest credentials in the terminal.
+- Relays PTY output as WebSocket text frames and forwards resize events to the PTY, then signals the SSH child with `SIGWINCH`.
+- Sends WebSocket pings during idle periods and enforces a 1 MiB maximum incoming frame size.
+
+The guest needs a working SSH server and matching credentials/key. `ssh` and `nc` must be installed on the host. The bridge disables strict host-key checking and does not persist known host keys, so it does not authenticate the guest host key; treat the connection as a trusted local-lab convenience, not a hardened SSH client configuration.
+
+The admin panel has its own global console at `/ws/admin/console/<uuid>` and its RootFS shell at `/ws/admin/rootfs-shell?image=<name>`. Both require the separate admin session; the chroot shell additionally requires root privileges.
+
+## WebSocket implementation notes
+
+Werkzeug 3 distinguishes HTTP routes from WebSocket routes. The frontend registers both `websocket=True` and `websocket=False` handlers on the same path so upgrades are accepted and ordinary HTTP probes can return JSON errors. On teardown it calls `shutdown(SHUT_RDWR)` before closing the socket; this avoids Werkzeug writing an HTTP response after the WebSocket handshake.
+
+## Related guides
+
+- [HTTP API and endpoint reference](API.md)
+- [Host admin consoles](ADMIN.md)
+- [Architecture and data flow](DESIGN.md)

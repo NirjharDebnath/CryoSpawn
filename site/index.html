@@ -129,7 +129,7 @@
           <div class="thread"><span class="spin"></span><div><b>HTTP server</b> <span class="n">httplib · 127.0.0.1:9090</span><br><span class="text-muted-2">Runs REST handlers using X-User-ID and X-Role; CRYOSPAWN_INTERNAL_SECRET can require an additional shared-secret header.</span></div></div>
           <div class="thread"><span class="spin" style="--c:var(--run)"></span><div><b>configure_and_start</b> <span class="n">1 per create</span><br><span class="text-muted-2">Detached thread that configures Firecracker and boots the guest.</span></div></div>
           <div class="thread"><span class="spin" style="--c:var(--wake)"></span><div><b>Reaper</b> <span class="n">1 · every 1 s</span><br><span class="text-muted-2">waitpid() + kill(pid, 0); cleans up dead VMs and keeps hibernated or restarting ones.</span></div></div>
-          <div class="thread"><span class="spin" style="--c:var(--disk)"></span><div><b>VMManager mutex</b> <span class="n">shared</span><br><span class="text-muted-2">Serialises changes to the in-memory VM map and their SQLite writes.</span></div></div>
+          <div class="thread"><span class="spin" style="--c:var(--disk)"></span><div><b>VMManager mutex</b> <span class="n">shared</span><br><span class="text-muted-2">Protects in-memory VM state while lifecycle operations coordinate with SQLite.</span></div></div>
         </div>
       </div>
       <div class="col-lg-4 col-md-6 reveal">
@@ -162,7 +162,7 @@
         <div class="panel work-card" style="--c:var(--ice)">
           <div class="kind">process · host</div>
           <h3><i class="bi bi-signpost-split"></i>Nginx ingress</h3>
-          <div class="thread"><span class="spin"></span><div><b>Optional Nginx ingress</b> <span class="n">:80 and :443</span><br><span class="text-muted-2">Host configuration can route UUID-based hostnames to the VM's Unix socket; the daemon does not configure DNS or public ingress.</span></div></div>
+          <div class="thread"><span class="spin"></span><div><b>Optional Nginx ingress</b> <span class="n">:80</span><br><span class="text-muted-2">Routes platform hosts to Flask and UUID-based VM HTTP hosts to Unix sockets. This script does not configure TLS or DNS.</span></div></div>
           <div class="thread"><span class="spin"></span><div><b>Local name resolution</b> <span class="n">/etc/hosts or DNS</span><br><span class="text-muted-2">For local testing, map cryo-&lt;hex&gt;.cryo to 127.0.0.1. Public wildcard DNS and Cloudflare routing require separate setup.</span></div></div>
         </div>
       </div>
@@ -170,9 +170,27 @@
         <div class="panel work-card" style="--c:var(--disk)">
           <div class="kind">files</div>
           <h3><i class="bi bi-device-hdd"></i>State on disk</h3>
-          <div class="thread"><span class="spin"></span><div><b>cryospawn.db</b> <span class="n">SQLite</span><br><span class="text-muted-2">Tables vms, network_links and volumes (daemon) plus users (Flask); read again on every startup.</span></div></div>
+          <div class="thread"><span class="spin"></span><div><b>cryospawn.db</b> <span class="n">SQLite</span><br><span class="text-muted-2">Daemon tables: vms, network_links, volumes, settings. Frontend tables: users, projects, quotas.</span></div></div>
           <div class="thread"><span class="spin"></span><div><b>instances/</b> <span class="n">per VM</span><br><span class="text-muted-2">Its own copy of the rootfs, plus snapshot files while it is hibernated.</span></div></div>
           <div class="thread"><span class="spin"></span><div><b>volumes/</b> <span class="n">vol_&lt;id&gt;.ext4</span><br><span class="text-muted-2">Extra ext4 disks attached as additional Firecracker drives.</span></div></div>
+        </div>
+      </div>
+      <div class="col-lg-4 col-md-6 reveal">
+        <div class="panel work-card" style="--c:var(--wake)">
+          <div class="kind">process · host operator</div>
+          <h3><i class="bi bi-sliders"></i>Host Admin</h3>
+          <div class="thread"><span class="spin"></span><div><b>Separate Flask app</b> <span class="n">:9091</span><br><span class="text-muted-2">Own login session and UI; not the tenant dashboard and not a daemon endpoint.</span></div></div>
+          <div class="thread"><span class="spin"></span><div><b>Host controls</b> <span class="n">admin/</span><br><span class="text-muted-2">Starts/stops the daemon, manages kernel and RootFS images, runs SQL, and operates all tenants' VMs.</span></div></div>
+          <div class="thread"><span class="spin" style="--c:var(--deny)"></span><div><b>Keep private</b> <span class="n">firewall :9091</span><br><span class="text-muted-2">Binds to 0.0.0.0 by default; when run as root, actions can change host files and processes.</span></div></div>
+        </div>
+      </div>
+      <div class="col-lg-4 col-md-6 reveal">
+        <div class="panel work-card" style="--c:var(--ice)">
+          <div class="kind">optional · public ingress</div>
+          <h3><i class="bi bi-cloud-arrow-up"></i>Cloudflare Tunnel</h3>
+          <div class="thread"><span class="spin"></span><div><b>Outbound tunnel</b> <span class="n">cloudflared</span><br><span class="text-muted-2">Can send public HTTPS traffic to local Nginx without router port forwarding.</span></div></div>
+          <div class="thread"><span class="spin"></span><div><b>Local origin</b> <span class="n">127.0.0.1:80</span><br><span class="text-muted-2">The example forwards HTTP to Nginx; browser TLS terminates at Cloudflare's edge.</span></div></div>
+          <div class="thread"><span class="spin" style="--c:var(--deny)"></span><div><b>Admin is separate</b> <span class="n">:9091</span><br><span class="text-muted-2">The supplied Nginx rule sends admin.* to the tenant Flask app, not the host admin panel.</span></div></div>
         </div>
       </div>
     </div>
@@ -185,7 +203,7 @@
     <div class="section-head reveal">
       <div class="eyebrow">03 · Lifecycle</div>
       <h2>VM status, on and off</h2>
-      <p class="sub">The status values the daemon stores in memory and SQLite, and the functions that move a VM between them.</p>
+      <p class="sub">The diagram shows the main create, run, hibernate, wake, restart and removal transitions. The daemon also persists transient <code>stopped</code> and <code>terminating</code> states.</p>
     </div>
     <div class="panel p-3 reveal">
       <div class="map-scroll" style="border:0;background:transparent">

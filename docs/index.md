@@ -1,32 +1,65 @@
-# ❄️ CryoSpawn Documentation
+# CryoSpawn documentation
 
-> **CryoSpawn** is a lightweight, multi-tenant **Firecracker KVM MicroVM platform** with instant hibernation, **Ghost Proxy auto-wake**, an in-browser **`xterm.js` Web Console**, **Cloudflare Tunnel + Nginx** wildcard ingress, and a **God-Mode Host Admin Panel**.
+CryoSpawn runs Linux Firecracker MicroVMs on a Linux host. The C++ daemon manages guest processes, disks, and networking. A Flask application provides tenant login and the dashboard. A separate host-admin application controls the daemon and host files.
 
-[Open the Interactive Architecture Flow Map →](../){ .md-button .md-button--primary }
+> **In one request:** A browser reaches the Flask dashboard. Flask checks the user's session and forwards VM API calls to the loopback-only C++ daemon. The daemon configures Firecracker, attaches a private TAP interface and disk, and starts the guest. When enabled, a Ghost Proxy exposes guest ports through local Unix sockets and can resume a hibernated guest when a connection arrives.
 
----
+[Open the interactive architecture flow map](../){ .md-button .md-button--primary }
 
-## How CryoSpawn Works (In Plain English)
+## Quick service map
 
-Imagine running dozens of isolated Linux servers on a single laptop or homelab box without wasting gigabytes of idle RAM:
+| Service | Default address | What it does |
+| --- | --- | --- |
+| Tenant dashboard | `0.0.0.0:8080` | Login, projects, VM/volume/network UI, web console, and tenant API proxy. |
+| C++ daemon | `127.0.0.1:9090` | VM and volume API, Firecracker lifecycle, TAP/firewall setup, Ghost Proxies, and scheduler. |
+| Host admin | `0.0.0.0:9091` | Host-level daemon control, images, database, quotas, and cross-tenant operations. Do not expose publicly. |
+| Nginx (optional) | `:80` | Routes platform hostnames to the tenant dashboard and VM hostnames to VM HTTP sockets. |
+| Cloudflare Tunnel (optional) | outbound tunnel | Can route public HTTPS hostnames to local Nginx without router port forwarding. |
 
-1. **C++17 Hypervisor Daemon (`127.0.0.1:9090`):** Talks directly to AWS Firecracker over Unix sockets, clones a Copy-on-Write `.ext4` root disk per VM, creates a private `/30` TAP network (`172.16.x.2`), and enforces zero-trust `iptables` isolation.
-2. **Ghost Proxy & Instant Hibernation:** When a VM is idle, CryoSpawn snapshots its RAM + CPU state to disk and kills the Firecracker process (`0 MB` RAM, `0%` CPU). When a web request or SSH connection arrives on `/tmp/cryo-<hex>_<port>.sock`, Ghost Proxy wakes the VM in ~80 ms and delivers the traffic seamlessly.
-3. **Tenant Web Dashboard (`0.0.0.0:8080`):** A Flask frontend (`frontend/app.py`) with session login, project workspaces, Elastic Volumes, Routing & Mesh, and an embedded **`xterm.js` Web Console**.
-4. **Nginx + Cloudflare Tunnel Ingress:** Maps `cryospawn.<yourdomain>` to the dashboard (`:8080`) and `cryo-<hex>.<yourdomain>` to each VM's Unix socket (`_80.sock`) with zero router ports opened.
-5. **God-Mode Host Admin Panel (`0.0.0.0:9091`):** A private host-only controller (`admin/app.py`) that starts/stops the C++ daemon, switches kernels (`vmlinux-6.18.51` / `ubuntu-vmlinux.bin`) and `.ext4` RootFS images, provides `>_ Chroot` shells, and includes an SQLite Explorer + Custom SQL Console.
+The daemon binds to loopback. The frontend and admin Flask servers bind to all interfaces by default; use host firewall rules to control who can reach them. The Nginx script's `admin.*` hostname goes to the **tenant** frontend, not to the host admin on port `9091`.
 
----
+## How traffic reaches a guest
 
-## Documentation Map
+```mermaid
+sequenceDiagram
+    participant B as Browser or client
+    participant CF as Optional Cloudflare Tunnel
+    participant N as Optional Nginx :80
+    participant F as Tenant frontend :8080
+    participant D as C++ daemon :9090
+    participant G as Ghost Proxy
+    participant V as Firecracker guest
+    B->>CF: HTTPS (only when public ingress is configured)
+    CF->>N: HTTP on the host's local port 80
+    alt Dashboard API or web console
+        N->>F: Forward request / WebSocket upgrade
+        F->>D: Authenticated API request with trusted headers
+    else VM HTTP hostname
+        N->>G: Unix socket /tmp/cryo-<hex>_80.sock
+        G->>D: Resume hibernated VM or start stopped VM
+        G->>V: Relay TCP stream to guest port 80
+    end
+```
 
-| Guide | What You'll Learn |
-| :--- | :--- |
-| **[Setup & Quick Start](SETUP.md)** | Prerequisites, building the C++ daemon, downloading assets, and running all three services |
-| **[Architecture & Design](DESIGN.md)** | Deep dive into `/30` subnets, `iptables` isolation, Ghost Proxy, hibernation, and SQLite schema |
-| **[Web Console (`xterm.js`)](CONSOLE.md)** | How the zero-dependency RFC 6455 WebSocket + PTY SSH bridge works securely |
-| **[God-Mode Admin & RootFS](ADMIN.md)** | Daemon lifecycle control, RootFS Studio, kernel-to-rootfs pairing, and Custom SQL Console |
-| **[Cloudflare & Nginx Ingress](DNS.md)** | Exposing `cryospawn.<domain>` and `*.<domain>` safely without opening router ports |
-| **[HTTP API Reference](API.md)** | Every REST & WebSocket endpoint across the daemon, tenant frontend, and admin panel |
-| **[Known Issues & Status](KNOWN-ISSUES.md)** | Resolved engineering fixes and current platform limitations |
-| **[Roadmap](ROADMAP.md)** | Completed milestones and upcoming features |
+Cloudflare and Nginx are optional. The VM service route uses Nginx only when that host-side ingress is installed; the API, frontend, and admin processes do not configure DNS records.
+
+## Read the guides in this order
+
+1. [Setup & operations](SETUP.md) — prerequisites, actual guest assets, build steps, service startup, first login, and tests.
+2. [Architecture & design](DESIGN.md) — component boundaries, identity/addressing, network rules, Ghost Proxy, lifecycle, persistence, and recovery.
+3. [HTTP & WebSocket API](API.md) — routes, authentication, request shapes, and admin API groups.
+4. [Browser SSH console](CONSOLE.md) — ownership checks and the WebSocket-to-PTY-to-SSH path.
+5. [Host admin panel](ADMIN.md) — daemon controls, image management, quotas, SQL, and host-level safety.
+6. [Cloudflare & Nginx ingress](DNS.md) — optional hostname routing and public access.
+7. [Known issues & status](KNOWN-ISSUES.md) — behavior and limits to consider before deployment.
+8. [Roadmap](ROADMAP.md) — implemented capabilities and work that remains.
+
+## Useful quick facts
+
+- VM IDs look like `vm-` plus eight random hexadecimal characters. Slot numbers are internal and can be reused.
+- Every VM receives an isolated `172.16.x.x/30` subnet and a `cryo-<hex>` TAP device.
+- Standard guest service sockets are created only when the corresponding SSH/HTTP/HTTPS exposure flag is enabled.
+- Hibernation preserves the guest disk and snapshot files but stops the Firecracker process. Wake-up can also be requested by API or linked VM traffic.
+- VM, link, and volume state is stored in `cryospawn.db`; users, projects, and quota settings share that database.
+- The default first tenant account is `admin` / `admin123`. Replace it before exposing the dashboard.
+- The sample asset script downloads a kernel/rootfs pair; manually supplied assets must also be compatible with each other and the host's Firecracker version.
