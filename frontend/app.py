@@ -448,7 +448,9 @@ def delete_project(project_name):
 # --- UI ROUTES ---
 @app.route('/')
 def index():
-    return redirect('/dashboard')
+    if 'user_id' in session:
+        return redirect('/dashboard')
+    return send_from_directory(app.static_folder, 'landing.html')
 
 @app.route('/login')
 @app.route('/login/')

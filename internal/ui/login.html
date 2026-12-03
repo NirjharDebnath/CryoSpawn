@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>CryoSpawn - Alpine Daylight Sign In</title>
     <script src="https://cdn.tailwindcss.com"></script>
+    <script>try{if(localStorage.getItem('cryospawn_theme')==='moonlight')document.documentElement.classList.add('moonlight');}catch(_){}</script>
     <link rel="stylesheet" href="/style.css">
 </head>
 <body class="alpine-daylight font-sans antialiased flex items-center justify-center min-h-screen p-4 overflow-x-hidden">
@@ -31,9 +32,15 @@
         <span class="snow-mote snow-mote--12"></span>
     </div>
 
+    <div class="alpine-shell fixed top-4 right-4 z-20">
+        <button id="login-theme-toggle" type="button" onclick="toggleLoginTheme()" class="alpine-btn-ghost px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 shadow-sm">
+            <span>🌙</span><span>Alpine Moonlight</span>
+        </button>
+    </div>
+
     <div class="alpine-shell alpine-card p-8 rounded-2xl w-full max-w-md">
         <div class="flex flex-col items-center mb-6">
-            <div class="w-12 h-12 rounded-xl bg-sky-100/90 border border-sky-200/80 flex items-center justify-center shadow-sm mb-3 text-[#0b4f7c]">
+            <div class="cryo-icon-box w-12 h-12 rounded-xl flex items-center justify-center shadow-sm mb-3">
                 <svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M12 2v20M2 12h20M4.93 4.93l14.14 14.14M19.07 4.93L4.93 19.07M9 4l3 3 3-3M9 20l3-3 3 3M4 9l3 3-3 3M20 9l-3 3 3 3"/>
                 </svg>
@@ -43,8 +50,8 @@
         </div>
 
         <div class="flex border-b border-sky-200/80 mb-6">
-            <button id="tab-login" type="button" class="flex-1 pb-2.5 text-sm font-semibold text-[#0b4f7c] border-b-2 border-[#0b4f7c] transition-colors">Login</button>
-            <button id="tab-register" type="button" class="flex-1 pb-2.5 text-sm font-medium text-[#486581] hover:text-[#0c2238] transition-colors">Register</button>
+            <button id="tab-login" type="button" class="cryo-tab-active flex-1 pb-2.5 text-sm font-semibold transition-colors">Login</button>
+            <button id="tab-register" type="button" class="cryo-tab-inactive flex-1 pb-2.5 text-sm font-medium transition-colors">Register</button>
         </div>
 
         <form id="auth-form" class="space-y-4">
@@ -64,6 +71,21 @@
     </div>
 
     <script>
+        function applyLoginTheme(dark) {
+            document.documentElement.classList.toggle('moonlight', !!dark);
+            try { localStorage.setItem('cryospawn_theme', dark ? 'moonlight' : 'daylight'); } catch (_) {}
+            const btn = document.getElementById('login-theme-toggle');
+            if (btn) {
+                btn.innerHTML = dark
+                    ? '<span>☀️</span><span>Alpine Daylight</span>'
+                    : '<span>🌙</span><span>Alpine Moonlight</span>';
+            }
+        }
+        function toggleLoginTheme() {
+            applyLoginTheme(!document.documentElement.classList.contains('moonlight'));
+        }
+        applyLoginTheme(document.documentElement.classList.contains('moonlight'));
+
         let isRegister = false;
         const tabLogin = document.getElementById('tab-login');
         const tabRegister = document.getElementById('tab-register');
@@ -72,16 +94,16 @@
 
         tabLogin.addEventListener('click', () => {
             isRegister = false;
-            tabLogin.className = "flex-1 pb-2.5 text-sm font-semibold text-[#0b4f7c] border-b-2 border-[#0b4f7c] transition-colors";
-            tabRegister.className = "flex-1 pb-2.5 text-sm font-medium text-[#486581] hover:text-[#0c2238] transition-colors";
+            tabLogin.className = "cryo-tab-active flex-1 pb-2.5 text-sm font-semibold transition-colors";
+            tabRegister.className = "cryo-tab-inactive flex-1 pb-2.5 text-sm font-medium transition-colors";
             submitBtn.textContent = "Sign In";
             msg.classList.add('hidden');
         });
 
         tabRegister.addEventListener('click', () => {
             isRegister = true;
-            tabRegister.className = "flex-1 pb-2.5 text-sm font-semibold text-[#0b4f7c] border-b-2 border-[#0b4f7c] transition-colors";
-            tabLogin.className = "flex-1 pb-2.5 text-sm font-medium text-[#486581] hover:text-[#0c2238] transition-colors";
+            tabRegister.className = "cryo-tab-active flex-1 pb-2.5 text-sm font-semibold transition-colors";
+            tabLogin.className = "cryo-tab-inactive flex-1 pb-2.5 text-sm font-medium transition-colors";
             submitBtn.textContent = "Create Account";
             msg.classList.add('hidden');
         });

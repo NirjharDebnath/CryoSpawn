@@ -71,6 +71,7 @@ function applyLiveRender(vms, links, volumes, persistedProjects, activeProject) 
         renderProjects(vms, persistedProjects);
         renderTable(vms);
         updateLinkSelectors(vms);
+        updateRedeemSelector(vms);
         renderLinks(links, vms);
         renderVolumes(volumes, vms);
         renderRoutingPermissions(vms);
@@ -291,16 +292,16 @@ function renderProjects(vms, persistedProjects) {
         const href = `/projects/${encodeURIComponent(proj.name)}`;
         const isEmpty = proj.total === 0;
         const cueBadge = isEmpty
-            ? `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-sky-100/90 text-[#0b4f7c] border border-sky-200 shrink-0 whitespace-nowrap">Empty Workspace</span>`
-            : `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0 whitespace-nowrap">${proj.total} MicroVM${proj.total === 1 ? '' : 's'}</span>`;
+            ? `<span class="cryo-pill-sky inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold shrink-0 whitespace-nowrap">Empty Workspace</span>`
+            : `<span class="cryo-pill-emerald inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold shrink-0 whitespace-nowrap">${proj.total} MicroVM${proj.total === 1 ? '' : 's'}</span>`;
 
         const statusPills = isEmpty
             ? `<span class="text-[11px] text-[#486581]">Ready for first deployment</span>`
             : [
-                proj.running > 0 ? `<span class="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>${proj.running} Running</span>` : '',
-                proj.hibernated > 0 ? `<span class="inline-flex items-center gap-1 text-[11px] font-medium text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full"><span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>${proj.hibernated} Hibernated</span>` : '',
-                proj.stopped > 0 ? `<span class="inline-flex items-center gap-1 text-[11px] font-medium text-slate-700 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-full"><span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>${proj.stopped} Stopped</span>` : '',
-                proj.booting > 0 ? `<span class="inline-flex items-center gap-1 text-[11px] font-medium text-[#0b4f7c] bg-sky-50 border border-sky-200 px-2 py-0.5 rounded-full status-booting"><span class="w-1.5 h-1.5 rounded-full bg-[#0e6ba8]"></span>${proj.booting} Active</span>` : ''
+                proj.running > 0 ? `<span class="cryo-pill-emerald inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>${proj.running} Running</span>` : '',
+                proj.hibernated > 0 ? `<span class="cryo-pill-amber inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full"><span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>${proj.hibernated} Hibernated</span>` : '',
+                proj.stopped > 0 ? `<span class="cryo-pill-slate inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full"><span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>${proj.stopped} Stopped</span>` : '',
+                proj.booting > 0 ? `<span class="cryo-pill-sky inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full status-booting"><span class="w-1.5 h-1.5 rounded-full bg-[#0e6ba8]"></span>${proj.booting} Active</span>` : ''
             ].filter(Boolean).join(' ');
 
         const descText = proj.description
@@ -311,8 +312,8 @@ function renderProjects(vms, persistedProjects) {
             <a href="${href}" data-project-card="${escapeHtml(proj.name)}" class="alpine-project-card block rounded-2xl p-5 group">
                 <div class="flex items-start justify-between gap-2">
                     <div class="flex items-center gap-2.5 min-w-0">
-                        <span class="w-8 h-8 rounded-xl bg-sky-100/90 border border-sky-200 text-[#0b4f7c] flex items-center justify-center text-sm font-bold shrink-0">❄️</span>
-                        <h4 class="text-base font-bold text-[#0c2238] truncate group-hover:text-[#0b4f7c] transition-colors">${escapeHtml(proj.name)}</h4>
+                        <span class="cryo-icon-box w-8 h-8 rounded-xl flex items-center justify-center text-sm font-bold shrink-0">❄️</span>
+                        <h4 class="cryo-project-title text-base font-bold truncate">${escapeHtml(proj.name)}</h4>
                     </div>
                     ${cueBadge}
                 </div>
@@ -379,9 +380,9 @@ function renderProjectPage(vms, persistedProjects, activeProject) {
         if (statusSummaryEl) {
             statusSummaryEl.classList.remove('hidden');
             statusSummaryEl.innerHTML = `
-                <span class="alpine-card px-3 py-1.5 rounded-xl text-xs font-semibold text-emerald-700">${projectSummary.running} Running</span>
-                <span class="alpine-card px-3 py-1.5 rounded-xl text-xs font-semibold text-amber-700">${projectSummary.hibernated} Hibernated</span>
-                <span class="alpine-card px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-700">${projectSummary.stopped} Stopped</span>
+                <span class="cryo-pill-emerald px-3 py-1.5 rounded-xl text-xs font-semibold">${projectSummary.running} Running</span>
+                <span class="cryo-pill-amber px-3 py-1.5 rounded-xl text-xs font-semibold">${projectSummary.hibernated} Hibernated</span>
+                <span class="cryo-pill-slate px-3 py-1.5 rounded-xl text-xs font-semibold">${projectSummary.stopped} Stopped</span>
             `;
         }
         if (notFoundEl) notFoundEl.classList.add('hidden');
@@ -508,13 +509,14 @@ function renderTable(vms) {
         ` : '';
 
         if (vm.status === 'running') {
-            statusBadge = `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50/90 text-emerald-700 border border-emerald-200"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500 mr-1.5"></span>Running</span>`;
+            statusBadge = `<span class="cryo-pill-emerald inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500 mr-1.5"></span>Running</span>`;
 
             const menuItems = [];
             if (vm.ssh_exposed) {
                 menuItems.push(`<button type="button" onclick="copySSH(this, '${safeJsUuid}', ${safeHostPort}, '${safeJsLanIp}')" class="cryo-menu-item">Copy SSH Command</button>`);
             }
             menuItems.push(`<button type="button" onclick="openScheduleModal('${safeJsUuid}')" class="cryo-menu-item">Sleep &amp; Cron Schedule</button>`);
+            menuItems.push(`<button type="button" onclick="openPeeringModal('${safeJsUuid}')" class="cryo-menu-item">Share (Peering Token)</button>`);
             menuItems.push(`<button type="button" onclick="hibernateVM('${safeJsUuid}')" class="cryo-menu-item">Hibernate VM</button>`);
             menuItems.push(`<button type="button" onclick="restartVM('${safeJsUuid}')" class="cryo-menu-item">Restart VM</button>`);
             menuItems.push(`<div class="cryo-menu-divider"></div>`);
@@ -530,7 +532,7 @@ function renderTable(vms) {
                 </div>
             `;
         } else if (vm.status === 'hibernated') {
-            statusBadge = `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50/90 text-amber-700 border border-amber-200"><span class="w-1.5 h-1.5 rounded-full bg-amber-500 mr-1.5"></span>Hibernated</span>`;
+            statusBadge = `<span class="cryo-pill-amber inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold"><span class="w-1.5 h-1.5 rounded-full bg-amber-500 mr-1.5"></span>Hibernated</span>`;
             actionButtons = `
                 <div class="cryo-action-group">
                     ${consoleBtn}
@@ -539,13 +541,14 @@ function renderTable(vms) {
                         <summary class="cryo-btn-crystal" aria-label="More VM actions">⋯</summary>
                         <div class="cryo-menu">
                             <button type="button" onclick="openScheduleModal('${safeJsUuid}')" class="cryo-menu-item">Sleep &amp; Cron Schedule</button>
+                            <div class="cryo-menu-divider"></div>
                             <button type="button" onclick="deleteVM('${safeJsUuid}')" class="cryo-menu-item cryo-menu-danger">Delete VM</button>
                         </div>
                     </details>
                 </div>
             `;
         } else if (vm.status === 'stopped') {
-            statusBadge = `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700 border border-slate-200"><span class="w-1.5 h-1.5 rounded-full bg-slate-500 mr-1.5"></span>Stopped</span>`;
+            statusBadge = `<span class="cryo-pill-slate inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold"><span class="w-1.5 h-1.5 rounded-full bg-slate-500 mr-1.5"></span>Stopped</span>`;
             actionButtons = `
                 <div class="cryo-action-group">
                     ${consoleBtn}
@@ -554,17 +557,18 @@ function renderTable(vms) {
                         <summary class="cryo-btn-crystal" aria-label="More VM actions">⋯</summary>
                         <div class="cryo-menu">
                             <button type="button" onclick="openScheduleModal('${safeJsUuid}')" class="cryo-menu-item">Sleep &amp; Cron Schedule</button>
+                            <div class="cryo-menu-divider"></div>
                             <button type="button" onclick="deleteVM('${safeJsUuid}')" class="cryo-menu-item cryo-menu-danger">Delete VM</button>
                         </div>
                     </details>
                 </div>
             `;
         } else {
-            statusBadge = `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-sky-50 text-[#0b4f7c] border border-sky-200 status-booting"><span class="w-1.5 h-1.5 rounded-full bg-[#0e6ba8] mr-1.5"></span>${escapeHtml(vm.status)}</span>`;
+            statusBadge = `<span class="cryo-pill-sky inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold status-booting"><span class="w-1.5 h-1.5 rounded-full bg-[#0e6ba8] mr-1.5"></span>${escapeHtml(vm.status)}</span>`;
             actionButtons = `
                 <div class="cryo-action-group">
                     <span class="text-xs text-[#486581] italic mr-1">Processing...</span>
-                    <button type="button" onclick="deleteVM('${safeJsUuid}')" class="cryo-btn-crystal text-rose-700">Delete</button>
+                    <button type="button" onclick="deleteVM('${safeJsUuid}')" class="cryo-btn-danger px-2.5 py-1.5 rounded-lg text-xs font-semibold">Delete</button>
                 </div>
             `;
         }
@@ -573,7 +577,7 @@ function renderTable(vms) {
         const pubDomain = getPublicDomain();
         if (vm.http_exposed && pubDomain) {
             const url = `https://cryo-${escapeHtml(hex)}.${escapeHtml(pubDomain)}`;
-            domains += `<div class="mt-2"><a href="${url}" target="_blank" rel="noopener" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-[11px] font-semibold transition-colors"><span>🌐</span><span class="font-mono">${url}</span><span>↗</span></a></div>`;
+            domains += `<div class="mt-2"><a href="${url}" target="_blank" rel="noopener" class="cryo-link-pill inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold"><span>🌐</span><span class="font-mono">${url}</span><span>↗</span></a></div>`;
         }
         // HTTPS (443) link disabled — Cloudflare Tunnel handles TLS termination
         // if (vm.https_exposed) domains += `...`;
@@ -587,24 +591,24 @@ function renderTable(vms) {
             <div class="mt-3 space-y-2">
                 <label class="flex items-center cursor-pointer">
                     <input type="checkbox" class="sr-only peer" ${vm.ssh_exposed ? 'checked' : ''} onchange="updatePorts('${safeJsUuid}', this.checked, ${!!vm.http_exposed}, false)">
-                    <div class="w-7 h-4 bg-sky-200/80 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-sky-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-[#0b4f7c] relative shrink-0"></div>
+                    <div class="cryo-toggle-track w-7 h-4 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[1px] after:left-[1px] after:bg-white after:border-sky-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-[#0284c7] relative shrink-0"></div>
                     <span class="ml-2 text-[10px] font-semibold text-[#1e3a52] whitespace-nowrap">SSH (22)</span>
                 </label>
                 <label class="flex items-center cursor-pointer">
                     <input type="checkbox" class="sr-only peer" ${vm.http_exposed ? 'checked' : ''} onchange="updatePorts('${safeJsUuid}', ${!!vm.ssh_exposed}, this.checked, false)">
-                    <div class="w-7 h-4 bg-sky-200/80 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-sky-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-emerald-600 relative shrink-0"></div>
+                    <div class="cryo-toggle-track w-7 h-4 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[1px] after:left-[1px] after:bg-white after:border-sky-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-emerald-600 relative shrink-0"></div>
                     <span class="ml-2 text-[10px] font-semibold text-[#1e3a52] whitespace-nowrap">HTTP (80)</span>
                 </label>
                 <!-- HTTPS (443) toggle disabled — Cloudflare Tunnel terminates TLS
                 <label class="flex items-center cursor-pointer">
                     <input type="checkbox" class="sr-only peer" ${vm.https_exposed ? 'checked' : ''} onchange="updatePorts('${safeJsUuid}', ${!!vm.ssh_exposed}, ${!!vm.http_exposed}, this.checked)">
-                    <div class="w-7 h-4 bg-sky-200/80 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-sky-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-emerald-600 relative shrink-0"></div>
+                    <div class="cryo-toggle-track w-7 h-4 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[1px] after:left-[1px] after:bg-white after:border-sky-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-emerald-600 relative shrink-0"></div>
                     <span class="ml-2 text-[10px] font-semibold text-[#1e3a52] whitespace-nowrap">HTTPS (443)</span>
                 </label>
                 -->
                 <label class="flex items-center cursor-pointer">
                     <input type="checkbox" class="sr-only peer" ${vm.allow_interproject_routing ? 'checked' : ''} onchange="updateRouting('${safeJsUuid}', this.checked)">
-                    <div class="w-7 h-4 bg-sky-200/80 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-sky-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-indigo-600 relative shrink-0"></div>
+                    <div class="cryo-toggle-track w-7 h-4 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[1px] after:left-[1px] after:bg-white after:border-sky-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-indigo-600 relative shrink-0"></div>
                     <span class="ml-2 text-[10px] font-semibold text-[#1e3a52] whitespace-nowrap">Cross-Project</span>
                 </label>
             </div>
@@ -614,11 +618,11 @@ function renderTable(vms) {
         if (vm.wake_cron) schedParts.push(`Wake: ${escapeHtml(vm.wake_cron)}`);
         if (vm.sleep_cron) schedParts.push(`Sleep: ${escapeHtml(vm.sleep_cron)}`);
         const scheduleBadge = schedParts.length > 0
-            ? `<button type="button" onclick="openScheduleModal('${safeJsUuid}')" class="mt-1.5 inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-sky-50 text-sky-700 border border-sky-200 hover:bg-sky-100">${schedParts.join(' · ')}</button>`
+            ? `<button type="button" onclick="openScheduleModal('${safeJsUuid}')" class="cryo-sched-pill mt-1.5 inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium">${schedParts.join(' · ')}</button>`
             : '';
 
         return `
-        <tr class="hover:bg-white/60 transition-colors">
+        <tr class="cryo-vm-row">
             <td class="px-6 py-4 align-top">
                 <div class="font-semibold text-[#0c2238]">${escapeHtml(vm.name || "VM " + vm.id)}</div>
                 <div class="text-[10px] text-[#486581] font-mono mt-0.5">${safeUuid}</div>
@@ -760,7 +764,7 @@ if (spawnForm) {
         if (!isValidProjectName(targetProject)) {
             if (feedback) {
                 feedback.textContent = "Invalid project name. Use 1-64 characters: letters, numbers, spaces, '.', '_', or '-'.";
-                feedback.className = "text-xs rounded-lg p-3 border bg-rose-50 border-rose-200 text-rose-800";
+                feedback.className = "cryo-alert-error text-xs rounded-lg p-3 border";
                 feedback.classList.remove('hidden');
             }
             return;
@@ -801,7 +805,7 @@ if (spawnForm) {
                 feedback.innerHTML = activeProject
                     ? `Deploying <strong>${safeName}</strong> into <strong>${safeProj}</strong>.`
                     : `Deploying <strong>${safeName}</strong> into <strong>${safeProj}</strong>. <a href="/projects/${encodeURIComponent(targetProject)}" class="text-[#0b4f7c] font-semibold underline ml-1">Open Project →</a>`;
-                feedback.className = "text-xs rounded-lg p-3 border bg-emerald-50 border-emerald-200 text-emerald-800";
+                feedback.className = "cryo-alert-success text-xs rounded-lg p-3 border";
                 feedback.classList.remove('hidden');
             }
             lastRenderState = "";
@@ -809,7 +813,7 @@ if (spawnForm) {
         } catch (error) {
             if (feedback) {
                 feedback.textContent = "Failed to spawn VM: " + error.message;
-                feedback.className = "text-xs rounded-lg p-3 border bg-rose-50 border-rose-200 text-rose-800";
+                feedback.className = "cryo-alert-error text-xs rounded-lg p-3 border";
                 feedback.classList.remove('hidden');
             } else {
                 alert("Failed to spawn VM: " + error.message);
@@ -928,6 +932,13 @@ if (linkVm1) {
     linkVm1.addEventListener('change', () => updateDestinationSelector(cachedVMs || []));
 }
 
+function updateRedeemSelector(vms) {
+    const sel = document.getElementById('redeem-vm-select');
+    if (!sel) return;
+    const running = (vms || []).filter(v => v.status === 'running');
+    sel.innerHTML = `<option value="">-- Your Running VM --</option>` + running.map(v => `<option value="${escapeHtml(v.uuid)}">${escapeHtml(v.name || "VM " + v.id)} (${escapeHtml(v.ip)})</option>`).join('');
+}
+
 function renderLinks(links, vms) {
     if (!linksContainer) return;
     if (links.length === 0) {
@@ -940,16 +951,28 @@ function renderLinks(links, vms) {
         return vm ? (vm.name || 'VM ' + vm.id) : uuid;
     };
 
-    linksContainer.innerHTML = links.map(l => `
+    linksContainer.innerHTML = links.map(l => {
+        const vm1Local = vms.find(v => v.uuid === l.vm1_uuid);
+        const vm2Local = vms.find(v => v.uuid === l.vm2_uuid);
+        const name1 = l.vm1_name || getName(l.vm1_uuid);
+        const name2 = l.vm2_name || getName(l.vm2_uuid);
+        let peerBadge = '';
+        if (l.is_cross_user) {
+            const peerUser = vm1Local && !vm2Local ? l.vm2_owner_username : (!vm1Local && vm2Local ? l.vm1_owner_username : `${l.vm1_owner_username} ↔ ${l.vm2_owner_username}`);
+            const peerIp = vm1Local && !vm2Local ? l.vm2_ip : (!vm1Local && vm2Local ? l.vm1_ip : '');
+            peerBadge = `<span class="cryo-pill-indigo text-[10px] font-semibold px-2 py-0.5 rounded-full">Shared · @${escapeHtml(peerUser || 'peer')}${peerIp ? ' (' + escapeHtml(peerIp) + ')' : ''}</span>`;
+        }
+        return `
         <div class="alpine-subcard flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl text-sm">
             <div class="flex flex-wrap items-center gap-2 text-[#1e3a52]">
-                <span class="font-semibold text-xs px-2.5 py-1 bg-white border border-sky-200 rounded-lg">${escapeHtml(getName(l.vm1_uuid))}</span>
+                <span class="cryo-chip font-semibold text-xs px-2.5 py-1 rounded-lg">${escapeHtml(name1)}</span>
                 <span class="text-[#0b4f7c] text-xs font-bold">⟷</span>
-                <span class="font-semibold text-xs px-2.5 py-1 bg-white border border-sky-200 rounded-lg">${escapeHtml(getName(l.vm2_uuid))}</span>
+                <span class="cryo-chip font-semibold text-xs px-2.5 py-1 rounded-lg">${escapeHtml(name2)}</span>
+                ${peerBadge}
             </div>
-            <button onclick="unlinkVMs('${escapeJsString(l.vm1_uuid)}', '${escapeJsString(l.vm2_uuid)}')" class="text-xs font-semibold text-rose-700 hover:text-rose-800 hover:bg-rose-50 px-2.5 py-1 rounded-lg transition-colors">Sever Link</button>
-        </div>
-    `).join('');
+            <button onclick="unlinkVMs('${escapeJsString(l.vm1_uuid)}', '${escapeJsString(l.vm2_uuid)}')" class="cryo-btn-danger-ghost text-xs font-semibold px-2.5 py-1 rounded-lg">Sever Link</button>
+        </div>`;
+    }).join('');
 }
 
 if (linkForm) {
@@ -1012,11 +1035,11 @@ function renderVolumes(volumes, vms) {
             : 'In Use';
 
         const statusBadge = attached
-            ? `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">${escapeHtml(attachedText)}</span>`
-            : `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-sky-50 text-[#0b4f7c] border border-sky-200">Available</span>`;
+            ? `<span class="cryo-pill-emerald inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold">${escapeHtml(attachedText)}</span>`
+            : `<span class="cryo-pill-sky inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold">Available</span>`;
 
         let actionHtml = attached ? `
-            <button onclick="detachVolume(${volId})" class="text-xs font-semibold bg-amber-50 text-amber-700 hover:bg-amber-100 border border-amber-200 px-3 py-1.5 rounded-lg transition-colors">Detach</button>
+            <button onclick="detachVolume(${volId})" class="cryo-btn-amber text-xs font-semibold px-3 py-1.5 rounded-lg">Detach</button>
         ` : `
             <div class="flex flex-wrap items-center gap-2 min-w-0 max-w-full">
                 <select id="attach-select-${volId}" class="alpine-input text-xs rounded-lg px-2.5 py-1.5 min-w-0 max-w-full" ${hasVMs ? '' : 'disabled'}>${vmOptions}</select>
@@ -1029,13 +1052,13 @@ function renderVolumes(volumes, vms) {
                 <div class="min-w-0">
                     <div class="flex flex-wrap items-center gap-2 min-w-0">
                         <span class="font-bold text-sm text-[#0c2238] break-all">${escapeHtml(vol.name)}</span>
-                        <span class="text-xs font-semibold text-[#0b4f7c] bg-white border border-sky-200 px-2 py-0.5 rounded-md">${parseInt(vol.size_gb, 10) || 0} GB</span>
+                        <span class="cryo-chip text-xs font-semibold px-2 py-0.5 rounded-md">${parseInt(vol.size_gb, 10) || 0} GB</span>
                         ${statusBadge}
                     </div>
                 </div>
                 <div class="flex flex-wrap items-center gap-2 min-w-0 max-w-full">
                     ${actionHtml}
-                    <button onclick="deleteVolume(${volId})" class="text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 px-3 py-1.5 rounded-lg transition-colors">Delete</button>
+                    <button onclick="deleteVolume(${volId})" class="cryo-btn-danger text-xs font-semibold px-3 py-1.5 rounded-lg">Delete</button>
                 </div>
             </div>
         `;
@@ -1134,8 +1157,8 @@ function renderRoutingPermissions(vms) {
         const isAllowed = !!vm.allow_interproject_routing;
         const statusColor = vm.status === 'running' ? 'bg-emerald-500' : (vm.status === 'hibernated' ? 'bg-amber-500' : 'bg-slate-400');
         const badge = isAllowed
-            ? `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">Inter-Project Allowed</span>`
-            : `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-sky-50 text-[#0b4f7c] border border-sky-200">Isolated to Project</span>`;
+            ? `<span class="cryo-pill-indigo inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold">Inter-Project Allowed</span>`
+            : `<span class="cryo-pill-sky inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold">Isolated to Project</span>`;
 
         return `
             <div class="alpine-subcard flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl">
@@ -1156,7 +1179,7 @@ function renderRoutingPermissions(vms) {
                 <div class="flex items-center space-x-3">
                     <label class="flex items-center cursor-pointer">
                         <input type="checkbox" class="sr-only peer" ${isAllowed ? 'checked' : ''} onchange="updateRouting('${escapeJsString(vm.uuid)}', this.checked)">
-                        <div class="w-9 h-5 bg-sky-200/80 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-sky-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-indigo-600 relative shrink-0"></div>
+                        <div class="cryo-toggle-track w-9 h-5 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[1px] after:left-[1px] after:bg-white after:border-sky-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-indigo-600 relative shrink-0"></div>
                         <span class="ml-2.5 text-xs font-semibold text-[#1e3a52] whitespace-nowrap">Allow Cross-Project</span>
                     </label>
                 </div>
@@ -1215,33 +1238,34 @@ function ensureScheduleModal() {
     if (document.getElementById('schedule-modal')) return;
     const modal = document.createElement('div');
     modal.id = 'schedule-modal';
-    modal.className = 'hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-xs p-4';
+    modal.className = 'cryo-modal-backdrop hidden fixed inset-0 z-50 flex items-center justify-center p-4';
+    modal.onclick = (e) => { if (e.target === modal) closeScheduleModal(); };
     modal.innerHTML = `
-        <div class="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-md overflow-hidden">
-            <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
+        <div class="alpine-card rounded-2xl shadow-2xl w-full max-w-md overflow-hidden">
+            <div class="alpine-card-header px-5 py-4 flex items-center justify-between">
                 <div>
-                    <h3 class="text-sm font-semibold text-slate-800">Sleep &amp; Cron Schedule</h3>
-                    <p id="sched-vm-label" class="text-xs text-slate-500 mt-0.5"></p>
+                    <h3 class="text-sm font-bold text-[#0c2238]">Sleep &amp; Cron Schedule</h3>
+                    <p id="sched-vm-label" class="text-xs text-[#486581] mt-0.5"></p>
                 </div>
-                <button type="button" onclick="closeScheduleModal()" class="text-slate-400 hover:text-slate-600 text-lg leading-none px-1">&times;</button>
+                <button type="button" onclick="closeScheduleModal()" aria-label="Close schedule modal" class="text-[#486581] hover:text-[#0c2238] text-lg font-bold leading-none px-1">&times;</button>
             </div>
             <form id="schedule-form" onsubmit="saveVMSchedule(event)" class="p-5 space-y-4">
                 <input type="hidden" id="sched-vm-uuid">
                 <div>
-                    <label class="block text-xs font-semibold text-slate-700 mb-1">Wake Cron <span class="font-normal text-slate-400">(min hour dom mon dow)</span></label>
-                    <input type="text" id="sched-wake-cron" placeholder="e.g. 28,58 * * * *" class="w-full font-mono border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500">
-                    <p class="text-[11px] text-slate-400 mt-1">Wakes the VM on this cron schedule (leave blank to disable).</p>
+                    <label class="block text-xs font-semibold text-[#1e3a52] mb-1">Wake Cron <span class="font-normal text-[#486581]">(min hour dom mon dow)</span></label>
+                    <input type="text" id="sched-wake-cron" placeholder="e.g. 28,58 * * * *" class="alpine-input w-full font-mono rounded-lg px-3 py-2 text-sm">
+                    <p class="text-[11px] text-[#486581] mt-1">Wakes the VM on this cron schedule (leave blank to disable).</p>
                 </div>
                 <div>
-                    <label class="block text-xs font-semibold text-slate-700 mb-1">Sleep Cron <span class="font-normal text-slate-400">(min hour dom mon dow)</span></label>
-                    <input type="text" id="sched-sleep-cron" placeholder="e.g. 2,32 * * * * or 0 23 * * *" class="w-full font-mono border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500">
-                    <p class="text-[11px] text-slate-400 mt-1">Hibernates the VM on this cron schedule when no proxy session is open.</p>
+                    <label class="block text-xs font-semibold text-[#1e3a52] mb-1">Sleep Cron <span class="font-normal text-[#486581]">(min hour dom mon dow)</span></label>
+                    <input type="text" id="sched-sleep-cron" placeholder="e.g. 2,32 * * * * or 0 23 * * *" class="alpine-input w-full font-mono rounded-lg px-3 py-2 text-sm">
+                    <p class="text-[11px] text-[#486581] mt-1">Hibernates the VM on this cron schedule when no proxy session is open.</p>
                 </div>
-                <div class="flex items-center justify-between pt-2 border-t border-slate-100">
-                    <button type="button" onclick="clearVMSchedule()" class="text-xs font-medium text-slate-500 hover:text-rose-600">Clear All</button>
+                <div class="flex items-center justify-between pt-3 border-t border-sky-200/70">
+                    <button type="button" onclick="clearVMSchedule()" class="cryo-btn-danger-ghost px-2.5 py-1 rounded-lg text-xs font-semibold">Clear All</button>
                     <div class="flex items-center gap-2">
-                        <button type="button" onclick="closeScheduleModal()" class="px-3 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-100">Cancel</button>
-                        <button type="submit" id="sched-save-btn" class="px-4 py-1.5 rounded-lg text-xs font-semibold bg-sky-600 hover:bg-sky-700 text-white">Save Schedule</button>
+                        <button type="button" onclick="closeScheduleModal()" class="alpine-btn-ghost px-3 py-1.5 rounded-lg text-xs font-semibold">Cancel</button>
+                        <button type="submit" id="sched-save-btn" class="alpine-btn-primary px-4 py-1.5 rounded-lg text-xs font-semibold">Save Schedule</button>
                     </div>
                 </div>
             </form>
@@ -1263,6 +1287,105 @@ function openScheduleModal(uuid) {
 
 function closeScheduleModal() {
     document.getElementById('schedule-modal').classList.add('hidden');
+}
+
+function ensurePeeringModal() {
+    if (document.getElementById('peering-modal')) return;
+    const modal = document.createElement('div');
+    modal.id = 'peering-modal';
+    modal.className = 'cryo-modal-backdrop hidden fixed inset-0 z-50 flex items-center justify-center p-4';
+    modal.onclick = (e) => { if (e.target === modal) closePeeringModal(); };
+    modal.innerHTML = `
+        <div class="alpine-card rounded-2xl shadow-2xl w-full max-w-md overflow-hidden">
+            <div class="alpine-card-header px-5 py-4 flex items-center justify-between">
+                <div>
+                    <h3 class="text-sm font-bold text-[#0c2238]">Share VM (Cross-User Peering Token)</h3>
+                    <p id="peer-vm-label" class="text-xs text-[#486581] mt-0.5"></p>
+                </div>
+                <button type="button" onclick="closePeeringModal()" aria-label="Close peering modal" class="text-[#486581] hover:text-[#0c2238] text-lg font-bold leading-none px-1">&times;</button>
+            </div>
+            <div class="p-5 space-y-4">
+                <input type="hidden" id="peer-vm-uuid">
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-[#1e3a52] mb-1">Expires in (mins)</label>
+                        <input type="number" id="peer-exp-mins" min="0" value="60" class="alpine-input w-full rounded-lg px-3 py-2 text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-[#1e3a52] mb-1">Max Uses</label>
+                        <input type="number" id="peer-max-uses" min="1" max="100" value="1" class="alpine-input w-full rounded-lg px-3 py-2 text-sm">
+                    </div>
+                </div>
+                <button type="button" onclick="generatePeeringToken()" class="alpine-btn-primary w-full py-2 rounded-lg text-xs font-semibold">Generate Peering Token</button>
+                <div id="peer-token-box" class="hidden space-y-2 pt-3 border-t border-sky-200/70">
+                    <label class="block text-xs font-semibold text-emerald-700">Share this token once (stored hashed):</label>
+                    <div class="flex gap-2">
+                        <input type="text" id="peer-token-output" readonly class="alpine-input flex-1 font-mono text-xs rounded-lg px-3 py-2">
+                        <button type="button" onclick="copyTextToClipboard(document.getElementById('peer-token-output').value)" class="alpine-btn-ghost px-3 py-2 rounded-lg text-xs font-semibold">Copy</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    `;
+    document.body.appendChild(modal);
+}
+
+function openPeeringModal(uuid) {
+    ensurePeeringModal();
+    const vm = (cachedVMs || []).find(v => v.uuid === uuid);
+    if (!vm) return;
+    document.getElementById('peer-vm-uuid').value = uuid;
+    document.getElementById('peer-vm-label').textContent = `${vm.name || uuid} (${vm.ip})`;
+    document.getElementById('peer-token-box').classList.add('hidden');
+    document.getElementById('peering-modal').classList.remove('hidden');
+}
+
+function closePeeringModal() {
+    const m = document.getElementById('peering-modal');
+    if (m) m.classList.add('hidden');
+}
+
+async function generatePeeringToken() {
+    const uuid = document.getElementById('peer-vm-uuid').value;
+    const expires_in_mins = parseInt(document.getElementById('peer-exp-mins').value || '60', 10) || 0;
+    const max_uses = parseInt(document.getElementById('peer-max-uses').value || '1', 10) || 1;
+    try {
+        const res = await fetch(`${API_URL}/${encodeURIComponent(uuid)}/peering-token`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ expires_in_mins, max_uses })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) { alert(data.error || 'Failed to generate token'); return; }
+        document.getElementById('peer-token-output').value = data.token || '';
+        document.getElementById('peer-token-box').classList.remove('hidden');
+    } catch (err) {
+        alert('Failed to generate token: ' + err.message);
+    }
+}
+
+async function redeemPeeringToken(e) {
+    e.preventDefault();
+    const srcSel = document.getElementById('redeem-vm-select');
+    const tokInp = document.getElementById('redeem-token-input');
+    if (!srcSel || !tokInp) return;
+    const source_vm_uuid = srcSel.value;
+    const token = tokInp.value.trim();
+    if (!source_vm_uuid || !token) { alert('Select your VM and paste a peering token.'); return; }
+    try {
+        const res = await fetch('/api/links/redeem', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ source_vm_uuid, token })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) { alert(data.error || 'Failed to redeem token'); return; }
+        tokInp.value = '';
+        alert(`Linked to @${data.peer_username}'s VM "${data.peer_vm_name}" (${data.peer_ip})`);
+        fetchData();
+    } catch (err) {
+        alert('Failed to redeem token: ' + err.message);
+    }
 }
 
 function clearVMSchedule() {
@@ -1525,7 +1648,7 @@ function renderResourceSummary(summary) {
     if (!bar || !summary || !summary.quotas || !summary.usage || !summary.available) return;
     const q = summary.quotas, u = summary.usage, a = summary.available;
     const softTag = a.soft_limit_exceeded
-        ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-100 text-amber-800 border border-amber-200">Soft Limit Reached</span>`
+        ? `<span class="cryo-pill-amber px-2 py-0.5 rounded-full text-[10px] font-semibold">Soft Limit Reached</span>`
         : '';
     bar.innerHTML = `
         <div class="flex flex-wrap items-center gap-3">
@@ -1577,11 +1700,11 @@ function setConsoleModalStatus(label, tone) {
     const el = document.getElementById('console-modal-status');
     if (!el) return;
     const classes = {
-        connecting: 'bg-amber-950/70 text-amber-300 border-amber-700/60',
-        connected: 'bg-emerald-950/70 text-emerald-300 border-emerald-700/60',
-        disconnected: 'bg-rose-950/70 text-rose-300 border-rose-700/60'
+        connecting: 'cryo-pill-amber',
+        connected: 'cryo-pill-emerald',
+        disconnected: 'cryo-pill-rose'
     };
-    el.className = `inline-flex items-center gap-1.5 text-[11px] font-semibold px-2 py-0.5 rounded-full border ${classes[tone] || classes.disconnected}`;
+    el.className = `inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${classes[tone] || classes.disconnected}`;
     el.textContent = label;
 }
 
@@ -1590,7 +1713,7 @@ function ensureConsoleTabBar(container) {
     if (!bar && container && container.parentNode) {
         bar = document.createElement('div');
         bar.id = 'console-tab-bar';
-        bar.className = 'flex items-center gap-1.5 px-3 py-1.5 bg-[#09121e] border-b border-sky-900/60 overflow-x-auto shrink-0';
+        bar.className = 'cryo-term-tabbar flex items-center gap-1.5 px-3 py-1.5 overflow-x-auto shrink-0';
         container.parentNode.insertBefore(bar, container);
         container.innerHTML = '';
     }
@@ -1602,17 +1725,15 @@ function renderConsoleTabBar() {
     if (!bar) return;
     const tabsHtml = consoleTabs.map(t => {
         const isActive = t.id === activeConsoleTabId;
-        const cls = isActive
-            ? 'bg-sky-900/70 text-white border-sky-500/70'
-            : 'bg-slate-900/60 text-slate-300 border-slate-700/60 hover:bg-slate-800/80';
-        return `<div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-xs font-medium shrink-0 cursor-pointer ${cls}" onclick="selectConsoleTab('${t.id}')">
-            <span class="font-mono text-sky-400">&gt;_</span>
-            <span>${escapeHtml(t.name)} <span class="text-slate-400">· ${escapeHtml(t.session)}</span></span>
-            <button type="button" onclick="event.stopPropagation(); closeConsoleTab('${t.id}')" class="ml-1 text-slate-400 hover:text-rose-300 leading-none">&times;</button>
+        const cls = isActive ? 'cryo-term-tab-active' : 'cryo-term-tab';
+        return `<div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium shrink-0 cursor-pointer transition-colors ${cls}" onclick="selectConsoleTab('${t.id}')">
+            <span class="font-mono text-[#0b4f7c]">&gt;_</span>
+            <span>${escapeHtml(t.name)} <span class="opacity-70">· ${escapeHtml(t.session)}</span></span>
+            <button type="button" onclick="event.stopPropagation(); closeConsoleTab('${t.id}')" class="ml-1 opacity-70 hover:text-rose-500 leading-none">&times;</button>
         </div>`;
     }).join('');
     const newBtn = consoleTabs.length > 0
-        ? `<button type="button" onclick="newConsoleTab()" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-dashed border-sky-700/70 text-sky-300 hover:bg-sky-900/40 text-xs font-semibold shrink-0">+ New Tab</button>`
+        ? `<button type="button" onclick="newConsoleTab()" class="cryo-term-tab inline-flex items-center gap-1 px-2.5 py-1 rounded-md border-dashed text-xs font-semibold shrink-0">+ New Tab</button>`
         : '';
     bar.innerHTML = tabsHtml + newBtn;
 }
@@ -1718,7 +1839,7 @@ function openConsole(uuid, name, session = 'main') {
         cursorBlink: true,
         fontSize: 13,
         fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
-        theme: { background: '#0c1624', foreground: '#e2e8f0', cursor: '#38bdf8' }
+        theme: getCryoTerminalTheme()
     });
     let fit = null;
     if (typeof FitAddon !== 'undefined' && FitAddon.FitAddon) {
@@ -1820,27 +1941,45 @@ if (typeof document !== 'undefined' && typeof document.addEventListener === 'fun
     const backdrop = document.createElement('div');
     backdrop.id = 'cryo-alpine-backdrop';
     backdrop.setAttribute('aria-hidden', 'true');
-    backdrop.style.cssText = 'position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden;background:linear-gradient(180deg,#f3f8fc 0%,#e9f3fa 55%,#edf6f1 100%);';
+    backdrop.style.cssText = 'position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden;';
     backdrop.innerHTML = `
-        <svg viewBox="0 0 1440 320" preserveAspectRatio="none" style="position:absolute;bottom:0;left:0;width:100%;height:34vh;min-height:190px;opacity:0.42;">
+        <svg viewBox="0 0 120 120" class="cryo-moon" style="position:absolute;top:6%;right:8%;width:78px;height:78px;">
+            <circle cx="60" cy="60" r="34" fill="#e0f2fe" opacity="0.92"/>
+            <circle cx="74" cy="52" r="30" fill="#050d1a"/>
+        </svg>
+        <svg viewBox="0 0 1440 200" preserveAspectRatio="none" class="cryo-moon" style="position:absolute;top:0;left:0;width:100%;height:26vh;min-height:140px;">
+            <g fill="#bae6fd">
+                <circle cx="92" cy="42" r="1.4" opacity="0.55"/>
+                <circle cx="215" cy="78" r="1.1" opacity="0.45"/>
+                <circle cx="348" cy="28" r="1.6" opacity="0.6"/>
+                <circle cx="490" cy="64" r="1.1" opacity="0.4"/>
+                <circle cx="640" cy="36" r="1.5" opacity="0.55"/>
+                <circle cx="790" cy="85" r="1.2" opacity="0.45"/>
+                <circle cx="940" cy="44" r="1.4" opacity="0.5"/>
+                <circle cx="1095" cy="24" r="1.3" opacity="0.55"/>
+                <circle cx="1190" cy="74" r="1.1" opacity="0.4"/>
+                <circle cx="1365" cy="50" r="1.5" opacity="0.5"/>
+            </g>
+        </svg>
+        <svg viewBox="0 0 1440 320" preserveAspectRatio="none" style="position:absolute;bottom:0;left:0;width:100%;height:34vh;min-height:190px;opacity:0.52;">
             <!-- Distant misty alpine peaks -->
-            <path d="M0,260 L140,145 L260,210 L420,95 L590,205 L760,115 L930,215 L1110,105 L1280,195 L1440,130 L1440,320 L0,320 Z" fill="#cbdbe9"/>
+            <path d="M0,260 L140,145 L260,210 L420,95 L590,205 L760,115 L930,215 L1110,105 L1280,195 L1440,130 L1440,320 L0,320 Z" style="fill:var(--cryo-mtn-far);transition:fill 0.4s;"/>
             <!-- Snow caps -->
-            <path d="M420,95 L370,135 L402,130 L420,148 L442,130 L472,138 Z" fill="#ffffff" opacity="0.85"/>
-            <path d="M760,115 L718,148 L746,144 L760,158 L778,144 L802,150 Z" fill="#ffffff" opacity="0.82"/>
-            <path d="M1110,105 L1065,142 L1094,138 L1110,152 L1130,138 L1158,144 Z" fill="#ffffff" opacity="0.85"/>
-            <!-- Soft green alpine meadow hills -->
-            <path d="M0,265 Q240,210 480,255 T960,245 T1440,260 L1440,320 L0,320 Z" fill="#cfe5d7"/>
-            <path d="M0,285 Q360,245 720,280 T1440,275 L1440,320 L0,320 Z" fill="#b9d9c6" opacity="0.85"/>
+            <path d="M420,95 L370,135 L402,130 L420,148 L442,130 L472,138 Z" style="fill:var(--cryo-mtn-snow);opacity:0.85;transition:fill 0.4s;"/>
+            <path d="M760,115 L718,148 L746,144 L760,158 L778,144 L802,150 Z" style="fill:var(--cryo-mtn-snow);opacity:0.82;transition:fill 0.4s;"/>
+            <path d="M1110,105 L1065,142 L1094,138 L1110,152 L1130,138 L1158,144 Z" style="fill:var(--cryo-mtn-snow);opacity:0.85;transition:fill 0.4s;"/>
+            <!-- Soft alpine meadow hills -->
+            <path d="M0,265 Q240,210 480,255 T960,245 T1440,260 L1440,320 L0,320 Z" style="fill:var(--cryo-meadow-1);transition:fill 0.4s;"/>
+            <path d="M0,285 Q360,245 720,280 T1440,275 L1440,320 L0,320 Z" style="fill:var(--cryo-meadow-2);opacity:0.85;transition:fill 0.4s;"/>
             <!-- Distant tiny Japanese Torii gate on the right ridge -->
-            <g transform="translate(1235,214) scale(0.55)" opacity="0.62">
-                <rect x="0" y="0" width="56" height="5" rx="2" fill="#c94a4a"/>
-                <rect x="6" y="10" width="44" height="4" rx="1" fill="#c94a4a"/>
-                <rect x="12" y="4" width="5" height="34" fill="#b83b3b"/>
-                <rect x="39" y="4" width="5" height="34" fill="#b83b3b"/>
+            <g transform="translate(1235,214) scale(0.55)" opacity="0.72">
+                <rect x="0" y="0" width="56" height="5" rx="2" style="fill:var(--cryo-torii);"/>
+                <rect x="6" y="10" width="44" height="4" rx="1" style="fill:var(--cryo-torii);"/>
+                <rect x="12" y="4" width="5" height="34" style="fill:var(--cryo-torii);"/>
+                <rect x="39" y="4" width="5" height="34" style="fill:var(--cryo-torii);"/>
             </g>
             <!-- Pine / cedar silhouettes -->
-            <g fill="#6d9c83" opacity="0.55">
+            <g style="fill:var(--cryo-pine);transition:fill 0.4s;" opacity="0.62">
                 <polygon points="72,272 82,238 92,272"/>
                 <polygon points="95,276 108,232 121,276"/>
                 <polygon points="126,278 135,248 144,278"/>
@@ -1877,6 +2016,7 @@ if (typeof document !== 'undefined' && typeof document.addEventListener === 'fun
 
     function tick() {
         ctx.clearRect(0, 0, canvas.width, canvas.height);
+        const flakeColor = isMoonlightMode() ? '#bae6fd' : '#7dd3fc';
         for (const f of flakes) {
             f.y += f.vy;
             f.x += f.vx + Math.sin(f.y * 0.015) * 0.15;
@@ -1885,12 +2025,125 @@ if (typeof document !== 'undefined' && typeof document.addEventListener === 'fun
             if (f.x < -16) f.x = canvas.width + 16;
             ctx.globalAlpha = f.a;
             ctx.font = `${f.size}px sans-serif`;
-            ctx.fillStyle = '#7dd3fc';
+            ctx.fillStyle = flakeColor;
             ctx.fillText(f.glyph, f.x, f.y);
         }
         ctx.globalAlpha = 1;
         requestAnimationFrame(tick);
     }
     requestAnimationFrame(tick);
+})();
+
+// ==========================================================================
+// Alpine Moonlight (Night Mode) + Dual-Theme Web Terminal Synchronization
+// ==========================================================================
+function isMoonlightMode() {
+    if (typeof document !== 'undefined' && document.documentElement) {
+        return document.documentElement.classList.contains('moonlight');
+    }
+    return false;
+}
+
+function getCryoTerminalTheme(dark = isMoonlightMode()) {
+    if (dark) {
+        return {
+            background: '#081220',
+            foreground: '#e2e8f0',
+            cursor: '#38bdf8',
+            selectionBackground: 'rgba(56, 189, 248, 0.25)',
+            black: '#1e293b', brightBlack: '#64748b',
+            red: '#f87171', brightRed: '#fca5a5',
+            green: '#34d399', brightGreen: '#6ee7b7',
+            yellow: '#fbbf24', brightYellow: '#fde68a',
+            blue: '#38bdf8', brightBlue: '#7dd3fc',
+            magenta: '#c084fc', brightMagenta: '#e9d5ff',
+            cyan: '#22d3ee', brightCyan: '#67e8f9',
+            white: '#e2e8f0', brightWhite: '#ffffff'
+        };
+    }
+    return {
+        background: '#f7fbff',
+        foreground: '#0c2238',
+        cursor: '#0b4f7c',
+        selectionBackground: 'rgba(14, 107, 168, 0.22)',
+        black: '#0c2238', brightBlack: '#486581',
+        red: '#be123c', brightRed: '#e11d48',
+        green: '#047857', brightGreen: '#059669',
+        yellow: '#b45309', brightYellow: '#d97706',
+        blue: '#0b4f7c', brightBlue: '#0e6ba8',
+        magenta: '#7e22ce', brightMagenta: '#9333ea',
+        cyan: '#0e7490', brightCyan: '#0891b2',
+        white: '#475569', brightWhite: '#0f172a'
+    };
+}
+
+function applyUserTheme(dark) {
+    if (typeof document === 'undefined' || !document.documentElement) return;
+    document.documentElement.classList.toggle('moonlight', !!dark);
+    try { localStorage.setItem('cryospawn_theme', dark ? 'moonlight' : 'daylight'); } catch (_) {}
+
+    if (typeof document.querySelectorAll === 'function') {
+        document.querySelectorAll('[data-theme-toggle]').forEach((btn) => {
+            const compact = btn.getAttribute('data-theme-compact') === '1';
+            btn.innerHTML = dark
+                ? (compact ? '<span>☀️</span><span>Daylight</span>' : '<span>☀️</span><span>Alpine Daylight</span>')
+                : (compact ? '<span>🌙</span><span>Moonlight</span>' : '<span>🌙</span><span>Alpine Moonlight</span>');
+        });
+    }
+    if (typeof document.querySelector === 'function') {
+        const subLabel = document.querySelector('.alpine-sidebar p.text-\\[11px\\]');
+        if (subLabel) subLabel.textContent = dark ? 'Alpine Moonlight Cloud' : 'Alpine Daylight Cloud';
+    }
+
+    if (Array.isArray(consoleTabs)) {
+        const theme = getCryoTerminalTheme(!!dark);
+        consoleTabs.forEach((tab) => {
+            if (tab && tab.term && tab.term.options) {
+                tab.term.options.theme = theme;
+            }
+        });
+    }
+}
+
+function toggleUserTheme() {
+    applyUserTheme(!isMoonlightMode());
+}
+
+(function initUserTheme() {
+    if (typeof document === 'undefined') return;
+    let saved = '';
+    try { saved = localStorage.getItem('cryospawn_theme') || ''; } catch (_) {}
+    const dark = saved === 'moonlight';
+    if (dark && document.documentElement) document.documentElement.classList.add('moonlight');
+
+    const injectControls = () => {
+        if (typeof document.querySelector !== 'function') return;
+        const sidebarFooter = document.querySelector('aside.alpine-sidebar > div:last-child');
+        if (sidebarFooter && !sidebarFooter.querySelector('[data-theme-toggle]')) {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.setAttribute('data-theme-toggle', '1');
+            btn.onclick = toggleUserTheme;
+            btn.className = 'alpine-btn-ghost w-full flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold mb-2';
+            sidebarFooter.insertBefore(btn, sidebarFooter.firstChild);
+        }
+        const mobileActions = document.querySelector('header.alpine-mobile-header .flex.items-center.gap-2.shrink-0');
+        if (mobileActions && !mobileActions.querySelector('[data-theme-toggle]')) {
+            const mBtn = document.createElement('button');
+            mBtn.type = 'button';
+            mBtn.setAttribute('data-theme-toggle', '1');
+            mBtn.setAttribute('data-theme-compact', '1');
+            mBtn.onclick = toggleUserTheme;
+            mBtn.className = 'alpine-btn-ghost px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1';
+            mobileActions.insertBefore(mBtn, mobileActions.firstChild);
+        }
+        applyUserTheme(isMoonlightMode());
+    };
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', injectControls);
+    } else {
+        injectControls();
+    }
 })();
 

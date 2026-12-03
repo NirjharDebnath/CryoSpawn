@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>CryoSpawn - Project Workspace</title>
     <script src="https://cdn.tailwindcss.com"></script>
+    <script>try{if(localStorage.getItem('cryospawn_theme')==='moonlight')document.documentElement.classList.add('moonlight');}catch(_){}</script>
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/css/xterm.min.css">
     <script src="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/lib/xterm.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/@xterm/addon-fit@0.10.0/lib/addon-fit.min.js"></script>
@@ -44,7 +45,7 @@
                     <p class="text-[11px] font-medium text-[#486581] mt-1">Alpine Daylight Cloud</p>
                 </div>
             </div>
-            <p class="text-xs font-medium text-[#0b4f7c] mt-3 bg-white/70 border border-sky-200/80 rounded-lg px-2.5 py-1.5" id="user-greeting">Loading...</p>
+            <p class="cryo-chip text-xs font-medium mt-3 rounded-lg px-2.5 py-1.5" id="user-greeting">Loading...</p>
         </div>
         <nav class="flex-1 px-4 py-5 space-y-1.5" aria-label="Primary Navigation">
             <a href="/dashboard" class="alpine-nav-active flex items-center gap-2.5 px-4 py-2.5 rounded-xl font-semibold text-sm">
@@ -61,7 +62,7 @@
             </a>
         </nav>
         <div class="p-4 border-t border-sky-200/70">
-            <button onclick="logout()" class="alpine-btn-ghost w-full flex items-center justify-center px-4 py-2 rounded-xl text-sm font-semibold text-rose-700 hover:bg-rose-50 hover:border-rose-300">
+            <button onclick="logout()" class="cryo-btn-danger w-full flex items-center justify-center px-4 py-2 rounded-xl text-sm font-semibold">
                 Logout
             </button>
         </div>
@@ -80,7 +81,7 @@
                     <button type="button" onclick="toggleMobileNav()" aria-label="Toggle navigation" class="alpine-btn-ghost px-3 py-1.5 rounded-lg text-xs font-semibold">
                         Menu
                     </button>
-                    <button type="button" onclick="logout()" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200">
+                    <button type="button" onclick="logout()" class="cryo-btn-danger px-3 py-1.5 rounded-lg text-xs font-semibold">
                         Logout
                     </button>
                 </div>
@@ -102,26 +103,26 @@
                             <span>←</span><span>All Projects</span>
                         </a>
                         <span class="text-xs text-[#486581]">/</span>
-                        <span class="text-xs font-semibold text-[#0b4f7c] bg-white/80 border border-sky-200 px-2.5 py-1 rounded-full">Project Scope</span>
+                        <span class="cryo-chip text-xs font-semibold px-2.5 py-1 rounded-full">Project Scope</span>
                     </div>
                     <h2 id="project-page-title" class="text-2xl sm:text-3xl font-bold text-[#0c2238] tracking-tight">Project Workspace</h2>
                     <p id="project-description" class="text-[#486581] text-sm mt-1">Showing strictly MicroVMs scoped to this project.</p>
                 </div>
                 <div class="flex flex-wrap items-center gap-2">
                     <div id="project-status-summary" class="flex flex-wrap items-center gap-2"></div>
-                    <button id="delete-project-btn" type="button" onclick="deleteCurrentEmptyProject()" class="hidden px-3.5 py-2 rounded-xl text-xs font-semibold text-rose-700 bg-rose-50/90 border border-rose-200 hover:bg-rose-100 transition-colors">
+                    <button id="delete-project-btn" type="button" onclick="deleteCurrentEmptyProject()" class="hidden cryo-btn-danger px-3.5 py-2 rounded-xl text-xs font-semibold">
                         Delete Empty Project
                     </button>
                 </div>
             </div>
 
-            <div id="daemon-status-banner" class="hidden alpine-card border-amber-300 bg-amber-50/90 px-4 py-3 rounded-xl text-xs font-medium text-amber-900">
+            <div id="daemon-status-banner" class="hidden alpine-card cryo-banner-amber px-4 py-3 rounded-xl text-xs font-medium">
                 Hypervisor daemon unreachable — live VM status and controls require the CryoSpawn daemon to be online.
             </div>
 
             <!-- Unknown / Unowned Project Notice -->
             <div id="project-not-found" class="hidden alpine-card rounded-2xl p-8 text-center max-w-xl mx-auto">
-                <div class="w-12 h-12 mx-auto rounded-2xl bg-sky-100/90 border border-sky-200 flex items-center justify-center text-xl mb-3">🧊</div>
+                <div class="cryo-icon-box w-12 h-12 mx-auto rounded-2xl flex items-center justify-center text-xl mb-3">🧊</div>
                 <h3 class="text-lg font-bold text-[#0c2238]">Project Not Found</h3>
                 <p class="text-sm text-[#486581] mt-1">This project does not exist in your account or has not been created yet.</p>
                 <div class="mt-5 flex flex-wrap justify-center gap-3">
@@ -136,9 +137,9 @@
                 <section class="alpine-card rounded-2xl p-6 lg:col-span-1 min-w-0 h-fit">
                     <div class="flex items-center justify-between gap-2 mb-1">
                         <h3 class="text-base font-bold text-[#0c2238]">Deploy to Project</h3>
-                        <span class="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-sky-100 text-[#0b4f7c] border border-sky-200">Scoped</span>
+                        <span class="cryo-pill-sky text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full">Scoped</span>
                     </div>
-                    <p class="text-xs text-[#486581] mb-4 pb-3 border-b border-sky-200/70">New instances spawned here automatically belong to this project.</p>
+                    <p class="text-xs text-[#486581] mb-4 pb-3 border-b border-sky-200/70">New instances spawned here belong to this project, receive an isolated <code class="font-mono text-[#0b4f7c]">/30</code> subnet, and optionally auto-wake via Ghost Proxy or cron schedules.</p>
                     <form id="spawn-form">
                         <div class="space-y-4">
                             <div>
@@ -181,24 +182,24 @@
                             <div class="pt-2 pb-1 space-y-3 border-t border-sky-200/70">
                                 <label class="flex items-center cursor-pointer">
                                     <input type="checkbox" id="expose-ssh" class="sr-only peer">
-                                    <div class="w-9 h-5 bg-sky-200/80 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-[#0e6ba8] rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-sky-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#0b4f7c] relative shrink-0"></div>
+                                    <div class="cryo-toggle-track w-9 h-5 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-[#0e6ba8] rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[1px] after:left-[1px] after:bg-white after:border-sky-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#0284c7] relative shrink-0"></div>
                                     <span class="ml-3 text-sm font-medium text-[#1e3a52]">Enable SSH (Port 22)</span>
                                 </label>
                                 <label class="flex items-center cursor-pointer">
                                     <input type="checkbox" id="expose-http" class="sr-only peer">
-                                    <div class="w-9 h-5 bg-sky-200/80 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-emerald-500 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-sky-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-emerald-600 relative shrink-0"></div>
+                                    <div class="cryo-toggle-track w-9 h-5 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-emerald-500 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[1px] after:left-[1px] after:bg-white after:border-sky-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-emerald-600 relative shrink-0"></div>
                                     <span class="ml-3 text-sm font-medium text-[#1e3a52]">Enable HTTP (Port 80)</span>
                                 </label>
                                 <!-- HTTPS (Port 443) disabled — handled by Cloudflare Tunnel edge TLS
                                 <label class="flex items-center cursor-pointer">
                                     <input type="checkbox" id="expose-https" class="sr-only peer">
-                                    <div class="w-9 h-5 bg-sky-200/80 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-emerald-500 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-sky-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-emerald-600 relative shrink-0"></div>
+                                    <div class="cryo-toggle-track w-9 h-5 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-emerald-500 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[1px] after:left-[1px] after:bg-white after:border-sky-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-emerald-600 relative shrink-0"></div>
                                     <span class="ml-3 text-sm font-medium text-[#1e3a52]">Enable HTTPS (Port 443)</span>
                                 </label>
                                 -->
                                 <label class="flex items-center cursor-pointer">
                                     <input type="checkbox" id="allow-interproject" class="sr-only peer">
-                                    <div class="w-9 h-5 bg-sky-200/80 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-indigo-500 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-sky-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-indigo-600 relative shrink-0"></div>
+                                    <div class="cryo-toggle-track w-9 h-5 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-indigo-500 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[1px] after:left-[1px] after:bg-white after:border-sky-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-indigo-600 relative shrink-0"></div>
                                     <span class="ml-3 text-sm font-medium text-[#1e3a52]">Allow Inter-Project Routing</span>
                                 </label>
                             </div>
@@ -216,13 +217,13 @@
                         <div class="alpine-card-header px-6 py-4 flex justify-between items-center gap-3">
                             <div>
                                 <h2 class="text-base font-bold text-[#0c2238]">Project MicroVMs</h2>
-                                <p class="text-xs text-[#486581]">Strictly filtered to instances owned by you inside this project.</p>
+                                <p class="text-xs text-[#486581]">Strictly filtered to your instances in this project. Hibernated MicroVMs hold zero active RAM and wake in milliseconds on demand or inbound proxy traffic.</p>
                             </div>
-                            <span id="vm-count-badge" class="text-xs font-semibold px-2.5 py-1 bg-white/90 border border-sky-200 text-[#0b4f7c] rounded-full whitespace-nowrap">0 VMs</span>
+                            <span id="vm-count-badge" class="cryo-chip text-xs font-semibold px-2.5 py-1 rounded-full whitespace-nowrap">0 VMs</span>
                         </div>
                         <div class="overflow-x-auto">
                             <table class="w-full text-sm text-left">
-                                <thead class="text-xs text-[#486581] uppercase bg-sky-50/70 border-b border-sky-200/70">
+                                <thead class="cryo-table-head text-xs uppercase">
                                     <tr>
                                         <th class="px-6 py-3">VM / Project</th>
                                         <th class="px-6 py-3">Status</th>
@@ -231,11 +232,11 @@
                                         <th class="px-6 py-3 text-right">Actions</th>
                                     </tr>
                                 </thead>
-                                <tbody id="vm-table-body" class="divide-y divide-sky-100/80"></tbody>
+                                <tbody id="vm-table-body" class="cryo-table-body"></tbody>
                             </table>
                         </div>
                         <div id="empty-state" class="hidden text-center py-12 px-4">
-                            <div class="w-11 h-11 mx-auto rounded-2xl bg-sky-100/80 border border-sky-200 flex items-center justify-center text-lg mb-3">❄️</div>
+                            <div class="cryo-icon-box w-11 h-11 mx-auto rounded-2xl flex items-center justify-center text-lg mb-3">❄️</div>
                             <p class="text-sm font-semibold text-[#0c2238]">No MicroVMs in this project yet.</p>
                             <p class="text-xs text-[#486581] mt-1">Use the Deploy to Project panel to launch your first MicroVM here.</p>
                         </div>
@@ -246,7 +247,7 @@
     </main>
 
     <!-- SSH Connection Modal (Mobile & LAN friendly) -->
-    <div id="ssh-modal" onclick="if (event.target === this) closeSSHModal()" class="fixed inset-0 bg-[#0c2238]/40 backdrop-blur-sm z-50 flex items-center justify-center hidden p-4">
+    <div id="ssh-modal" onclick="if (event.target === this) closeSSHModal()" class="cryo-modal-backdrop fixed inset-0 z-50 flex items-center justify-center hidden p-4">
         <div class="alpine-card rounded-2xl shadow-xl max-w-lg w-full p-6 space-y-4">
             <div class="flex items-center justify-between pb-3 border-b border-sky-200/70">
                 <h3 class="text-base font-bold text-[#0c2238] flex items-center gap-2">
@@ -275,26 +276,26 @@
     </div>
 
     <!-- Web Console Modal (xterm.js) -->
-    <div id="console-modal" onclick="if (event.target === this) closeConsoleModal()" class="fixed inset-0 bg-[#0c2238]/60 backdrop-blur-sm z-50 flex items-center justify-center hidden p-3 sm:p-6">
-        <div class="bg-[#0f1b2d] border border-sky-800/70 rounded-2xl shadow-2xl max-w-5xl w-full h-[80vh] flex flex-col overflow-hidden">
-            <div class="px-4 sm:px-5 py-3 border-b border-sky-900/70 flex flex-wrap items-center justify-between gap-2 shrink-0">
+    <div id="console-modal" onclick="if (event.target === this) closeConsoleModal()" class="cryo-modal-backdrop fixed inset-0 z-50 flex items-center justify-center hidden p-3 sm:p-6">
+        <div class="cryo-term-frame rounded-2xl shadow-2xl max-w-5xl w-full h-[80vh] flex flex-col overflow-hidden">
+            <div class="cryo-term-header px-4 sm:px-5 py-3 flex flex-wrap items-center justify-between gap-2 shrink-0">
                 <div class="flex items-center gap-2.5 min-w-0">
-                    <span class="text-sky-400 font-mono text-sm font-bold">&gt;_</span>
-                    <h3 id="console-modal-title" class="text-sm font-bold text-white truncate">MicroVM Console</h3>
-                    <span id="console-modal-uuid" class="text-[11px] font-mono text-sky-300 bg-sky-950/80 border border-sky-800/70 px-2 py-0.5 rounded hidden sm:inline"></span>
-                    <span id="console-modal-status" class="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-950/70 text-amber-300 border border-amber-700/60">Connecting...</span>
+                    <span class="text-[#0b4f7c] font-mono text-sm font-bold">&gt;_</span>
+                    <h3 id="console-modal-title" class="cryo-term-title text-sm font-bold truncate">MicroVM Console</h3>
+                    <span id="console-modal-uuid" class="cryo-term-pill text-[11px] font-mono px-2 py-0.5 rounded hidden sm:inline"></span>
+                    <span id="console-modal-status" class="cryo-pill-amber inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-0.5 rounded-full">Connecting...</span>
                 </div>
                 <div class="flex items-center gap-2">
-                    <a id="console-modal-popout" href="#" target="_blank" class="text-xs font-semibold text-sky-300 hover:text-white bg-slate-800 hover:bg-slate-700 px-2.5 py-1 rounded-lg border border-slate-700 transition-colors">
+                    <a id="console-modal-popout" href="#" target="_blank" class="alpine-btn-ghost text-xs font-semibold px-2.5 py-1 rounded-lg transition-colors">
                         Pop out ↗
                     </a>
-                    <button type="button" onclick="reconnectConsole()" class="text-xs font-semibold text-white bg-sky-700 hover:bg-sky-600 px-2.5 py-1 rounded-lg transition-colors">
+                    <button type="button" onclick="reconnectConsole()" class="alpine-btn-primary text-xs font-semibold px-2.5 py-1 rounded-lg transition-colors">
                         Reconnect
                     </button>
-                    <button type="button" onclick="closeConsoleModal()" aria-label="Close console modal" class="text-slate-300 hover:text-white px-2 py-1 text-lg font-bold leading-none">&times;</button>
+                    <button type="button" onclick="closeConsoleModal()" aria-label="Close console modal" class="cryo-term-title opacity-70 hover:opacity-100 px-2 py-1 text-lg font-bold leading-none">&times;</button>
                 </div>
             </div>
-            <div id="console-terminal" class="flex-1 w-full min-h-0 bg-[#0c1624] p-2"></div>
+            <div id="console-terminal" class="cryo-term-canvas flex-1 w-full min-h-0 p-2"></div>
         </div>
     </div>
 

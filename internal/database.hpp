@@ -82,6 +82,15 @@ public:
                 key TEXT PRIMARY KEY,
                 value TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS peering_tokens (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                token_hash TEXT UNIQUE NOT NULL,
+                target_vm_id INTEGER NOT NULL,
+                owner_id INTEGER NOT NULL,
+                expires_at INTEGER DEFAULT 0,
+                uses_left INTEGER DEFAULT 1,
+                created_at INTEGER NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS network_links (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 owner_id INTEGER DEFAULT 1,
@@ -304,6 +313,128 @@ public:
             sqlite3_finalize(stmt);
         }
         return res;
+    }
+
+    struct PeeringTokenRow {
+        int id = 0;
+        int target_vm_id = -1;
+        int owner_id = 0;
+        int64_t expires_at = 0;
+        int uses_left = 0;
+        int64_t created_at = 0;
+    };
+
+    int create_peering_token(const std::string& token_hash, int target_vm_id, int owner_id, int64_t expires_at, int uses_left, int64_t created_at) {
+        std::lock_guard<std::recursive_mutex> lock(db_mtx);
+        const char* sql = "INSERT INTO peering_tokens (token_hash, target_vm_id, owner_id, expires_at, uses_left, created_at) VALUES (?, ?, ?, ?, ?, ?);";
+        sqlite3_stmt* stmt;
+        int new_id = -1;
+        if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) == SQLITE_OK) {
+            sqlite3_bind_text(stmt, 1, token_hash.c_str(), -1, SQLITE_TRANSIENT);
+            sqlite3_bind_int(stmt, 2, target_vm_id);
+            sqlite3_bind_int(stmt, 3, owner_id);
+            sqlite3_bind_int64(stmt, 4, expires_at);
+            sqlite3_bind_int(stmt, 5, uses_left);
+            sqlite3_bind_int64(stmt, 6, created_at);
+            if (sqlite3_step(stmt) == SQLITE_DONE) {
+                new_id = static_cast<int>(sqlite3_last_insert_rowid(db));
+            }
+            sqlite3_finalize(stmt);
+        }
+        return new_id;
+    }
+
+    bool consume_peering_token(const std::string& token_hash, int64_t now_epoch, PeeringTokenRow& out) {
+        std::lock_guard<std::recursive_mutex> lock(db_mtx);
+        const char* sql = "SELECT id, target_vm_id, owner_id, expires_at, uses_left, created_at FROM peering_tokens WHERE token_hash = ?;";
+        sqlite3_stmt* stmt;
+        bool found = false;
+        if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) == SQLITE_OK) {
+            sqlite3_bind_text(stmt, 1, token_hash.c_str(), -1, SQLITE_TRANSIENT);
+            if (sqlite3_step(stmt) == SQLITE_ROW) {
+                out.id = sqlite3_column_int(stmt, 0);
+                out.target_vm_id = sqlite3_column_int(stmt, 1);
+                out.owner_id = sqlite3_column_int(stmt, 2);
+                out.expires_at = sqlite3_column_int64(stmt, 3);
+                out.uses_left = sqlite3_column_int(stmt, 4);
+                out.created_at = sqlite3_column_int64(stmt, 5);
+                found = true;
+            }
+            sqlite3_finalize(stmt);
+        }
+        if (!found) return false;
+        if ((out.expires_at > 0 && now_epoch >= out.expires_at) || out.uses_left <= 0) {
+            revoke_peering_token(out.id, out.owner_id, true);
+            return false;
+        }
+        if (out.uses_left == 1) {
+            revoke_peering_token(out.id, out.owner_id, true);
+        } else {
+            const char* upd = "UPDATE peering_tokens SET uses_left = uses_left - 1 WHERE id = ?;";
+            sqlite3_stmt* ustmt;
+            if (sqlite3_prepare_v2(db, upd, -1, &ustmt, nullptr) == SQLITE_OK) {
+                sqlite3_bind_int(ustmt, 1, out.id);
+                sqlite3_step(ustmt);
+                sqlite3_finalize(ustmt);
+            }
+        }
+        return true;
+    }
+
+    std::vector<PeeringTokenRow> list_peering_tokens(int target_vm_id, int owner_id, bool is_admin) {
+        std::lock_guard<std::recursive_mutex> lock(db_mtx);
+        std::vector<PeeringTokenRow> rows;
+        const char* sql = is_admin
+            ? "SELECT id, target_vm_id, owner_id, expires_at, uses_left, created_at FROM peering_tokens WHERE target_vm_id = ?;"
+            : "SELECT id, target_vm_id, owner_id, expires_at, uses_left, created_at FROM peering_tokens WHERE target_vm_id = ? AND owner_id = ?;";
+        sqlite3_stmt* stmt;
+        if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) == SQLITE_OK) {
+            sqlite3_bind_int(stmt, 1, target_vm_id);
+            if (!is_admin) sqlite3_bind_int(stmt, 2, owner_id);
+            while (sqlite3_step(stmt) == SQLITE_ROW) {
+                PeeringTokenRow r;
+                r.id = sqlite3_column_int(stmt, 0);
+                r.target_vm_id = sqlite3_column_int(stmt, 1);
+                r.owner_id = sqlite3_column_int(stmt, 2);
+                r.expires_at = sqlite3_column_int64(stmt, 3);
+                r.uses_left = sqlite3_column_int(stmt, 4);
+                r.created_at = sqlite3_column_int64(stmt, 5);
+                rows.push_back(r);
+            }
+            sqlite3_finalize(stmt);
+        }
+        return rows;
+    }
+
+    bool revoke_peering_token(int token_id, int owner_id, bool is_admin) {
+        std::lock_guard<std::recursive_mutex> lock(db_mtx);
+        const char* sql = is_admin
+            ? "DELETE FROM peering_tokens WHERE id = ?;"
+            : "DELETE FROM peering_tokens WHERE id = ? AND owner_id = ?;";
+        sqlite3_stmt* stmt;
+        bool ok = false;
+        if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) == SQLITE_OK) {
+            sqlite3_bind_int(stmt, 1, token_id);
+            if (!is_admin) sqlite3_bind_int(stmt, 2, owner_id);
+            ok = (sqlite3_step(stmt) == SQLITE_DONE && sqlite3_changes(db) > 0);
+            sqlite3_finalize(stmt);
+        }
+        return ok;
+    }
+
+    std::string get_username_by_id(int user_id) {
+        std::lock_guard<std::recursive_mutex> lock(db_mtx);
+        const char* sql = "SELECT username FROM users WHERE id = ?;";
+        sqlite3_stmt* stmt;
+        std::string uname;
+        if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) == SQLITE_OK) {
+            sqlite3_bind_int(stmt, 1, user_id);
+            if (sqlite3_step(stmt) == SQLITE_ROW) {
+                uname = col_text(stmt, 0);
+            }
+            sqlite3_finalize(stmt);
+        }
+        return uname.empty() ? ("user-" + std::to_string(user_id)) : uname;
     }
 
     void set_setting(const std::string& key, const std::string& value) {

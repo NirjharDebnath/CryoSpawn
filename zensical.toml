@@ -8,7 +8,9 @@ site_dir = "_zensical_site"
 
 nav = [
   { "Home" = "index.md" },
-  { "Interactive Flow Map ↗" = "../" },
+  { "Landing Page ↗" = "../" },
+  { "Animated Flow Map ↗" = "../flow/" },
+  { "Users Dashboard ↗" = "https://cryospawn.zibai.space/dashboard" },
   { "Setup & Quick Start" = "SETUP.md" },
   { "Architecture & Design" = "DESIGN.md" },
   { "Web Console (xterm.js)" = "CONSOLE.md" },

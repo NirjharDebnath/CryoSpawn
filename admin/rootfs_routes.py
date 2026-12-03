@@ -359,11 +359,15 @@ def ws_admin_rootfs_shell():
                 pass
 
     resolv = os.path.join(mnt, "etc", "resolv.conf")
-    if not os.path.exists(resolv) or os.path.getsize(resolv) <= 2:
+    try:
+        os.makedirs(os.path.dirname(resolv), exist_ok=True)
         if os.path.islink(resolv):
             os.unlink(resolv)
-        with open(resolv, "w", encoding="utf-8") as f:
-            f.write("nameserver 1.1.1.1\nnameserver 8.8.8.8\n")
+        if not os.path.exists(resolv) or os.path.getsize(resolv) <= 2:
+            with open(resolv, "w", encoding="utf-8") as f:
+                f.write("nameserver 1.1.1.1\nnameserver 8.8.8.8\n")
+    except OSError:
+        pass
 
     chroot_bin = shutil.which("chroot") or "/usr/sbin/chroot"
     shell_bin = "/bin/bash" if os.path.exists(os.path.join(mnt, "bin", "bash")) else "/bin/sh"

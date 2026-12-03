@@ -5,37 +5,41 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>CryoSpawn - Web Console</title>
     <script src="https://cdn.tailwindcss.com"></script>
+    <script>try{if(localStorage.getItem('cryospawn_theme')==='moonlight')document.documentElement.classList.add('moonlight');}catch(_){}</script>
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/css/xterm.min.css">
     <script src="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/lib/xterm.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/@xterm/addon-fit@0.10.0/lib/addon-fit.min.js"></script>
     <link rel="stylesheet" href="/style.css">
 </head>
-<body class="bg-[#0b1320] text-slate-100 font-sans antialiased flex flex-col h-screen overflow-hidden">
-    <header class="bg-[#0f1b2d] border-b border-sky-900/60 px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3 shrink-0">
+<body class="alpine-daylight font-sans antialiased flex flex-col h-screen overflow-hidden">
+    <header class="cryo-term-header px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3 shrink-0">
         <div class="flex items-center gap-3 min-w-0">
-            <a href="/dashboard" class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-200 border border-slate-700 transition-colors">
+            <a href="/dashboard" class="alpine-btn-ghost text-xs font-semibold px-3 py-1.5 rounded-lg transition-colors">
                 ← Dashboard
             </a>
             <div class="min-w-0">
                 <div class="flex items-center gap-2">
-                    <span class="text-sm font-bold text-white truncate" id="console-vm-title">MicroVM Console</span>
-                    <span id="console-vm-uuid" class="text-[11px] font-mono text-sky-300 bg-sky-950/80 border border-sky-800/70 px-2 py-0.5 rounded"></span>
+                    <span class="cryo-term-title text-sm font-bold truncate" id="console-vm-title">MicroVM Console</span>
+                    <span id="console-vm-uuid" class="cryo-term-pill text-[11px] font-mono px-2 py-0.5 rounded"></span>
                 </div>
             </div>
         </div>
         <div class="flex items-center gap-2.5">
-            <span id="console-status" class="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full bg-amber-950/70 text-amber-300 border border-amber-700/60">
+            <button id="console-theme-btn" type="button" onclick="toggleConsoleTheme()" class="alpine-btn-ghost text-xs font-semibold px-3 py-1.5 rounded-lg transition-colors">
+                🌙 Moonlight
+            </button>
+            <span id="console-status" class="cryo-pill-amber inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full">
                 <span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
                 Connecting...
             </span>
-            <button type="button" onclick="connectConsole()" class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-sky-700 hover:bg-sky-600 text-white transition-colors">
+            <button type="button" onclick="connectConsole()" class="alpine-btn-primary text-xs font-semibold px-3 py-1.5 rounded-lg transition-colors">
                 Reconnect
             </button>
         </div>
     </header>
 
     <main class="flex-1 p-3 sm:p-4 min-h-0 flex flex-col">
-        <div id="terminal-container" class="flex-1 w-full h-full rounded-xl overflow-hidden border border-slate-800 bg-[#0c1624] p-2"></div>
+        <div id="terminal-container" class="cryo-term-frame cryo-term-canvas flex-1 w-full h-full rounded-xl overflow-hidden p-2"></div>
     </main>
 
     <script>
@@ -46,29 +50,70 @@
         const statusEl = document.getElementById('console-status');
         function setStatus(label, tone) {
             const styles = {
-                connecting: 'bg-amber-950/70 text-amber-300 border-amber-700/60',
-                connected: 'bg-emerald-950/70 text-emerald-300 border-emerald-700/60',
-                disconnected: 'bg-rose-950/70 text-rose-300 border-rose-700/60'
+                connecting: 'cryo-pill-amber',
+                connected: 'cryo-pill-emerald',
+                disconnected: 'cryo-pill-rose'
             };
             const dot = {
                 connecting: 'bg-amber-400',
                 connected: 'bg-emerald-400',
                 disconnected: 'bg-rose-400'
             };
-            statusEl.className = `inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full border ${styles[tone] || styles.disconnected}`;
+            statusEl.className = `inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full ${styles[tone] || styles.disconnected}`;
             statusEl.innerHTML = `<span class="w-1.5 h-1.5 rounded-full ${dot[tone] || dot.disconnected}"></span>${label}`;
         }
+
+        function getConsoleTermTheme(dark) {
+            if (dark) {
+                return {
+                    background: '#081220',
+                    foreground: '#e2e8f0',
+                    cursor: '#38bdf8',
+                    selectionBackground: 'rgba(56, 189, 248, 0.25)',
+                    black: '#1e293b', brightBlack: '#64748b',
+                    red: '#f87171', brightRed: '#fca5a5',
+                    green: '#34d399', brightGreen: '#6ee7b7',
+                    yellow: '#fbbf24', brightYellow: '#fde68a',
+                    blue: '#38bdf8', brightBlue: '#7dd3fc',
+                    magenta: '#c084fc', brightMagenta: '#e9d5ff',
+                    cyan: '#22d3ee', brightCyan: '#67e8f9',
+                    white: '#e2e8f0', brightWhite: '#ffffff'
+                };
+            }
+            return {
+                background: '#f7fbff',
+                foreground: '#0c2238',
+                cursor: '#0b4f7c',
+                selectionBackground: 'rgba(14, 107, 168, 0.22)',
+                black: '#0c2238', brightBlack: '#486581',
+                red: '#be123c', brightRed: '#e11d48',
+                green: '#047857', brightGreen: '#059669',
+                yellow: '#b45309', brightYellow: '#d97706',
+                blue: '#0b4f7c', brightBlue: '#0e6ba8',
+                magenta: '#7e22ce', brightMagenta: '#9333ea',
+                cyan: '#0e7490', brightCyan: '#0891b2',
+                white: '#475569', brightWhite: '#0f172a'
+            };
+        }
+
+        const isDarkInit = (() => { try { return localStorage.getItem('cryospawn_theme') === 'moonlight'; } catch (_) { return false; } })();
+        document.documentElement.classList.toggle('moonlight', isDarkInit);
+        const themeBtn = document.getElementById('console-theme-btn');
+        if (themeBtn) themeBtn.textContent = isDarkInit ? '☀️ Daylight' : '🌙 Moonlight';
 
         const term = new Terminal({
             cursorBlink: true,
             fontSize: 14,
             fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
-            theme: {
-                background: '#0c1624',
-                foreground: '#e2e8f0',
-                cursor: '#38bdf8'
-            }
+            theme: getConsoleTermTheme(isDarkInit)
         });
+        function toggleConsoleTheme() {
+            const dark = !document.documentElement.classList.contains('moonlight');
+            document.documentElement.classList.toggle('moonlight', dark);
+            try { localStorage.setItem('cryospawn_theme', dark ? 'moonlight' : 'daylight'); } catch (_) {}
+            if (themeBtn) themeBtn.textContent = dark ? '☀️ Daylight' : '🌙 Moonlight';
+            term.options.theme = getConsoleTermTheme(dark);
+        }
         const fitAddon = new FitAddon.FitAddon();
         term.loadAddon(fitAddon);
         term.open(document.getElementById('terminal-container'));

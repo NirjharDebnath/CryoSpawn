@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>CryoSpawn - Routing &amp; Mesh</title>
     <script src="https://cdn.tailwindcss.com"></script>
+    <script>try{if(localStorage.getItem('cryospawn_theme')==='moonlight')document.documentElement.classList.add('moonlight');}catch(_){}</script>
     <link rel="stylesheet" href="/style.css">
 </head>
 <body class="alpine-daylight font-sans antialiased flex h-screen overflow-hidden">
@@ -41,7 +42,7 @@
                     <p class="text-[11px] font-medium text-[#486581] mt-1">Alpine Daylight Cloud</p>
                 </div>
             </div>
-            <p class="text-xs font-medium text-[#0b4f7c] mt-3 bg-white/70 border border-sky-200/80 rounded-lg px-2.5 py-1.5" id="user-greeting">Loading...</p>
+            <p class="cryo-chip text-xs font-medium mt-3 rounded-lg px-2.5 py-1.5" id="user-greeting">Loading...</p>
         </div>
         <nav class="flex-1 px-4 py-5 space-y-1.5" aria-label="Primary Navigation">
             <a href="/dashboard" class="alpine-nav-item flex items-center gap-2.5 px-4 py-2.5 rounded-xl font-medium text-sm">
@@ -58,7 +59,7 @@
             </a>
         </nav>
         <div class="p-4 border-t border-sky-200/70">
-            <button onclick="logout()" class="alpine-btn-ghost w-full flex items-center justify-center px-4 py-2 rounded-xl text-sm font-semibold text-rose-700 hover:bg-rose-50 hover:border-rose-300">
+            <button onclick="logout()" class="cryo-btn-danger w-full flex items-center justify-center px-4 py-2 rounded-xl text-sm font-semibold">
                 Logout
             </button>
         </div>
@@ -77,7 +78,7 @@
                     <button type="button" onclick="toggleMobileNav()" aria-label="Toggle navigation" class="alpine-btn-ghost px-3 py-1.5 rounded-lg text-xs font-semibold">
                         Menu
                     </button>
-                    <button type="button" onclick="logout()" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200">
+                    <button type="button" onclick="logout()" class="cryo-btn-danger px-3 py-1.5 rounded-lg text-xs font-semibold">
                         Logout
                     </button>
                 </div>
@@ -93,17 +94,17 @@
         <div class="p-5 sm:p-8 max-w-6xl mx-auto w-full space-y-6">
             <div>
                 <h2 class="text-2xl sm:text-3xl font-bold text-[#0c2238] tracking-tight">Network Topology</h2>
-                <p class="text-[#486581] text-sm mt-1">Configure zero-trust microsegmentation bridges and cross-project routing.</p>
+                <p class="text-[#486581] text-sm mt-1">Every MicroVM starts isolated on its own <code class="font-mono text-[#0b4f7c]">/30</code> subnet. Configure zero-trust bridges and cross-user peering links here.</p>
             </div>
 
-            <div id="daemon-status-banner" class="hidden alpine-card border-amber-300 bg-amber-50/90 px-4 py-3 rounded-xl text-xs font-medium text-amber-900">
+            <div id="daemon-status-banner" class="hidden alpine-card cryo-banner-amber px-4 py-3 rounded-xl text-xs font-medium">
                 Hypervisor daemon unreachable — live network routing and MicroVM telemetry require the CryoSpawn daemon to be online.
             </div>
 
             <div class="alpine-card rounded-2xl overflow-hidden">
                 <div class="alpine-card-header px-6 py-4">
                     <h3 class="text-base font-bold text-[#0c2238]">Software-Defined Routing Table</h3>
-                    <p class="text-xs text-[#486581] mt-0.5">Explicitly route traffic between VMs in the same project or across opted-in projects.</p>
+                    <p class="text-xs text-[#486581] mt-0.5">Bridge two of your own MicroVMs directly, or redeem a one-time <code class="font-mono text-[#0b4f7c]">cryo_peer_...</code> token to link across accounts.</p>
                 </div>
                 <div class="p-5 sm:p-6">
                     <form id="link-form" class="flex flex-wrap items-end gap-3 pb-6 border-b border-sky-200/70">
@@ -122,8 +123,17 @@
                             </button>
                         </div>
                     </form>
+                    <form onsubmit="redeemPeeringToken(event)" class="flex flex-wrap items-center gap-3 py-4 border-b border-sky-200/70">
+                        <span class="text-xs font-semibold text-[#1e3a52]">Cross-User Peering:</span>
+                        <select id="redeem-vm-select" required class="alpine-input rounded-lg px-3 py-2 text-xs min-w-[180px] flex-1">
+                            <option value="">-- Your Running VM --</option>
+                        </select>
+                        <input id="redeem-token-input" type="text" placeholder="Paste cryo_peer_... token" required class="alpine-input font-mono rounded-lg px-3 py-2 text-xs min-w-[220px] flex-1">
+                        <button type="submit" class="alpine-btn-primary font-semibold px-4 py-2 rounded-lg text-xs">Redeem &amp; Link</button>
+                    </form>
                     <div class="mt-5">
-                        <h4 class="text-xs font-bold uppercase tracking-wider text-[#486581] mb-3">Active Interconnects</h4>
+                        <h4 class="text-xs font-bold uppercase tracking-wider text-[#486581] mb-1">Active Interconnects</h4>
+                        <p class="text-xs text-[#486581] mb-3">Live bilateral routes currently forwarding packets between linked MicroVMs.</p>
                         <div id="links-container" class="space-y-2">
                             <p class="text-xs text-[#486581] italic">No custom routes active. VMs are currently isolated.</p>
                         </div>
@@ -135,7 +145,7 @@
                 <div class="alpine-card-header px-6 py-4 flex justify-between items-center">
                     <div>
                         <h3 class="text-base font-bold text-[#0c2238]">Inter-Project Routing Permissions</h3>
-                        <p class="text-xs text-[#486581] mt-0.5">Control whether individual MicroVMs can communicate across project boundaries.</p>
+                        <p class="text-xs text-[#486581] mt-0.5">Cross-project traffic is denied by default unless both participating MicroVMs have inter-project routing enabled.</p>
                     </div>
                 </div>
                 <div class="p-5 sm:p-6">

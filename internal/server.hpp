@@ -641,19 +641,158 @@ inline void register_routes(httplib::Server& svr, VMManager& manager, const std:
 
         bool show_all = (is_admin && req.has_param("all") && req.get_param_value("all") == "true");
         json response = json::array();
-        auto vms = ctx->manager.list_vms(user_id, show_all);
-        auto get_uuid = [&](int id) {
-            for (const auto& v : vms) if (v.id == id) return v.uuid;
-            return std::string("");
-        };
-        for (const auto& link : ctx->manager.get_all_links(user_id, show_all)) {
-            std::string u1 = get_uuid(link.vm1_id);
-            std::string u2 = get_uuid(link.vm2_id);
-            if (!u1.empty() && !u2.empty()) {
-                response.push_back({{"vm1_uuid", u1}, {"vm2_uuid", u2}});
-            }
+        for (const auto& link : ctx->manager.db.get_all_links()) {
+            MicroVM vm1, vm2;
+            if (!ctx->manager.get_vm(link.vm1_id, vm1) || !ctx->manager.get_vm(link.vm2_id, vm2)) continue;
+            if (!show_all && vm1.owner_id != user_id && vm2.owner_id != user_id) continue;
+            bool cross_user = (vm1.owner_id != vm2.owner_id);
+            response.push_back({
+                {"vm1_uuid", vm1.uuid},
+                {"vm2_uuid", vm2.uuid},
+                {"vm1_name", vm1.name},
+                {"vm2_name", vm2.name},
+                {"vm1_ip", vm1.ip},
+                {"vm2_ip", vm2.ip},
+                {"vm1_owner_id", vm1.owner_id},
+                {"vm2_owner_id", vm2.owner_id},
+                {"vm1_owner_username", ctx->manager.db.get_username_by_id(vm1.owner_id)},
+                {"vm2_owner_username", ctx->manager.db.get_username_by_id(vm2.owner_id)},
+                {"is_cross_user", cross_user}
+            });
         }
         res.set_content(response.dump(), "application/json");
+    });
+
+    // Generate a cross-user peering token for a VM (owner or admin)
+    svr.Post(R"(^/api/vms/([a-zA-Z0-9-]+)/peering-token$)", [ctx](const httplib::Request& req, httplib::Response& res) {
+        int user_id; bool is_admin;
+        if (!ServerContext::authenticate(req, res, user_id, is_admin)) return;
+        if (req.matches.size() < 2) { res.status = 400; res.set_content(R"({"error": "Bad request"})", "application/json"); return; }
+
+        int id = ctx->manager.get_slot_by_uuid(req.matches[1]);
+        if (id == -1) { res.status = 404; res.set_content(R"({"error": "VM not found"})", "application/json"); return; }
+        bool can_manage = ctx->manager.user_owns_vm(id, user_id) || (is_admin && req.has_param("all") && req.get_param_value("all") == "true");
+        if (!can_manage) { res.status = 403; res.set_content(R"({"error": "Forbidden"})", "application/json"); return; }
+
+        int expires_mins = 60;
+        int max_uses = 1;
+        if (!req.body.empty()) {
+            try {
+                auto body = json::parse(req.body);
+                if (body.is_object()) {
+                    expires_mins = body.value("expires_in_mins", 60);
+                    max_uses = body.value("max_uses", 1);
+                }
+            } catch (...) {}
+        }
+        if (expires_mins < 0) expires_mins = 0;
+        if (max_uses < 1) max_uses = 1;
+        if (max_uses > 100) max_uses = 100;
+
+        int64_t now = now_epoch_sec();
+        int64_t expires_at = (expires_mins > 0) ? (now + static_cast<int64_t>(expires_mins) * 60) : 0;
+        std::string raw_token = "cryo_peer_" + config::generate_hex_secret(24);
+        std::string hash = config::sha256_hex(raw_token);
+
+        MicroVM vm;
+        ctx->manager.get_vm(id, vm);
+        int tid = ctx->manager.db.create_peering_token(hash, id, vm.owner_id, expires_at, max_uses, now);
+        if (tid < 0) {
+            res.status = 500;
+            res.set_content(R"({"error": "Failed to create peering token"})", "application/json");
+            return;
+        }
+        res.set_content(json{
+            {"id", tid},
+            {"token", raw_token},
+            {"expires_at", expires_at},
+            {"uses_left", max_uses}
+        }.dump(), "application/json");
+    });
+
+    // List active peering tokens for a VM
+    svr.Get(R"(^/api/vms/([a-zA-Z0-9-]+)/peering-tokens$)", [ctx](const httplib::Request& req, httplib::Response& res) {
+        int user_id; bool is_admin;
+        if (!ServerContext::authenticate(req, res, user_id, is_admin)) return;
+        if (req.matches.size() < 2) { res.status = 400; res.set_content(R"({"error": "Bad request"})", "application/json"); return; }
+
+        int id = ctx->manager.get_slot_by_uuid(req.matches[1]);
+        if (id == -1) { res.status = 404; res.set_content(R"({"error": "VM not found"})", "application/json"); return; }
+        bool can_manage = ctx->manager.user_owns_vm(id, user_id) || (is_admin && req.has_param("all") && req.get_param_value("all") == "true");
+        if (!can_manage) { res.status = 403; res.set_content(R"({"error": "Forbidden"})", "application/json"); return; }
+
+        int64_t now = now_epoch_sec();
+        json arr = json::array();
+        for (const auto& t : ctx->manager.db.list_peering_tokens(id, user_id, is_admin)) {
+            if (t.expires_at > 0 && now >= t.expires_at) continue;
+            arr.push_back({{"id", t.id}, {"expires_at", t.expires_at}, {"uses_left", t.uses_left}, {"created_at", t.created_at}});
+        }
+        res.set_content(arr.dump(), "application/json");
+    });
+
+    // Revoke a peering token
+    svr.Delete(R"(^/api/peering-tokens/(\d+)$)", [ctx](const httplib::Request& req, httplib::Response& res) {
+        int user_id; bool is_admin;
+        if (!ServerContext::authenticate(req, res, user_id, is_admin)) return;
+        int tid = std::stoi(req.matches[1]);
+        if (!ctx->manager.db.revoke_peering_token(tid, user_id, is_admin)) {
+            res.status = 404;
+            res.set_content(R"({"error": "Token not found or forbidden"})", "application/json");
+            return;
+        }
+        res.set_content(R"({"status": "revoked"})", "application/json");
+    });
+
+    // Redeem a peering token to link the caller's VM to another user's VM
+    svr.Post("/api/links/redeem", [ctx](const httplib::Request& req, httplib::Response& res) {
+        int user_id; bool is_admin;
+        if (!ServerContext::authenticate(req, res, user_id, is_admin)) return;
+
+        try {
+            auto body = json::parse(req.body);
+            if (!body.is_object()) {
+                res.status = 400; res.set_content(R"({"error": "Payload must be a JSON object"})", "application/json"); return;
+            }
+            std::string src_uuid = body.value("source_vm_uuid", "");
+            std::string token = body.value("token", "");
+            if (src_uuid.empty() || token.empty()) {
+                res.status = 400; res.set_content(R"({"error": "source_vm_uuid and token are required"})", "application/json"); return;
+            }
+            int src_id = ctx->manager.get_slot_by_uuid(src_uuid);
+            if (src_id == -1) {
+                res.status = 404; res.set_content(R"({"error": "Source VM not found"})", "application/json"); return;
+            }
+            if (!is_admin && !ctx->manager.user_owns_vm(src_id, user_id)) {
+                res.status = 403; res.set_content(R"({"error": "Forbidden: You do not own the source VM"})", "application/json"); return;
+            }
+
+            Database::PeeringTokenRow tok;
+            std::string hash = config::sha256_hex(token);
+            if (!ctx->manager.db.consume_peering_token(hash, now_epoch_sec(), tok)) {
+                res.status = 400; res.set_content(R"({"error": "Invalid, expired, or exhausted peering token"})", "application/json"); return;
+            }
+            if (tok.target_vm_id == src_id) {
+                res.status = 400; res.set_content(R"({"error": "Cannot link a VM to itself"})", "application/json"); return;
+            }
+            MicroVM peer_vm;
+            if (!ctx->manager.get_vm(tok.target_vm_id, peer_vm)) {
+                res.status = 404; res.set_content(R"({"error": "Target VM no longer exists"})", "application/json"); return;
+            }
+
+            if (!ctx->manager.link_microvms(src_id, tok.target_vm_id, user_id, true)) {
+                res.status = 400; res.set_content(R"({"error": "Failed to bridge VMs"})", "application/json"); return;
+            }
+            res.set_content(json{
+                {"status", "linked"},
+                {"peer_vm_uuid", peer_vm.uuid},
+                {"peer_vm_name", peer_vm.name},
+                {"peer_ip", peer_vm.ip},
+                {"peer_username", ctx->manager.db.get_username_by_id(peer_vm.owner_id)}
+            }.dump(), "application/json");
+        } catch (...) {
+            res.status = 400;
+            res.set_content(R"({"error": "Invalid JSON payload"})", "application/json");
+        }
     });
 
     svr.Post("/api/links", [ctx](const httplib::Request& req, httplib::Response& res) {

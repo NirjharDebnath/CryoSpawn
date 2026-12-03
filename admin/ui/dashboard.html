@@ -20,7 +20,7 @@
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <div>
                     <h1 class="text-2xl font-bold text-[#0c2238]">Host Overview &amp; Daemon</h1>
-                    <p class="text-xs text-[#486581] mt-0.5">Control the C++ Firecracker daemon, inspect host resources, and run emergency actions.</p>
+                    <p class="text-xs text-[#486581] mt-0.5">Monitor host CPU/RAM/disk telemetry, control the C++ Firecracker daemon (<code class="font-mono">:9090</code>), and run emergency fleet actions.</p>
                 </div>
                 <div class="flex flex-wrap gap-2">
                     <button onclick="emergencyHibernateAll()" class="text-xs font-semibold px-3 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200">Emergency Hibernate All</button>
@@ -84,7 +84,7 @@
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <div>
                         <h2 class="text-base font-bold text-[#0c2238]">Resource Quotas &amp; Storage Limits</h2>
-                        <p class="text-xs text-[#486581]">Sparse RootFS soft/hard limits and Elastic Volume caps enforced across all users.</p>
+                        <p class="text-xs text-[#486581]">Configure sparse RootFS soft/hard caps and Elastic Volume storage limits enforced across all tenant accounts.</p>
                     </div>
                     <span id="quota-usage-badge" class="text-xs font-semibold px-3 py-1 rounded-full bg-sky-50 text-[#0b4f7c] border border-sky-200">Loading...</span>
                 </div>

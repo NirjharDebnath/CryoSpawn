@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>CryoSpawn - Projects Dashboard</title>
     <script src="https://cdn.tailwindcss.com"></script>
+    <script>try{if(localStorage.getItem('cryospawn_theme')==='moonlight')document.documentElement.classList.add('moonlight');}catch(_){}</script>
     <link rel="stylesheet" href="/style.css">
 </head>
 <body class="alpine-daylight font-sans antialiased flex h-screen overflow-hidden">
@@ -41,7 +42,7 @@
                     <p class="text-[11px] font-medium text-[#486581] mt-1">Alpine Daylight Cloud</p>
                 </div>
             </div>
-            <p class="text-xs font-medium text-[#0b4f7c] mt-3 bg-white/70 border border-sky-200/80 rounded-lg px-2.5 py-1.5" id="user-greeting">Loading...</p>
+            <p class="cryo-chip text-xs font-medium mt-3 rounded-lg px-2.5 py-1.5" id="user-greeting">Loading...</p>
         </div>
         <nav class="flex-1 px-4 py-5 space-y-1.5" aria-label="Primary Navigation">
             <a href="/dashboard" class="alpine-nav-active flex items-center gap-2.5 px-4 py-2.5 rounded-xl font-semibold text-sm">
@@ -58,7 +59,7 @@
             </a>
         </nav>
         <div class="p-4 border-t border-sky-200/70">
-            <button onclick="logout()" class="alpine-btn-ghost w-full flex items-center justify-center px-4 py-2 rounded-xl text-sm font-semibold text-rose-700 hover:bg-rose-50 hover:border-rose-300">
+            <button onclick="logout()" class="cryo-btn-danger w-full flex items-center justify-center px-4 py-2 rounded-xl text-sm font-semibold">
                 Logout
             </button>
         </div>
@@ -77,7 +78,7 @@
                     <button type="button" onclick="toggleMobileNav()" aria-label="Toggle navigation" class="alpine-btn-ghost px-3 py-1.5 rounded-lg text-xs font-semibold">
                         Menu
                     </button>
-                    <button type="button" onclick="logout()" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200">
+                    <button type="button" onclick="logout()" class="cryo-btn-danger px-3 py-1.5 rounded-lg text-xs font-semibold">
                         Logout
                     </button>
                 </div>
@@ -94,12 +95,12 @@
             <!-- Page Header & Fleet Summary -->
             <div class="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
                 <div>
-                    <span class="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#0b4f7c] bg-white/80 border border-sky-200/80 px-2.5 py-1 rounded-full mb-2">
+                    <span class="cryo-chip inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider px-2.5 py-1 rounded-full mb-2">
                         <span class="w-1.5 h-1.5 rounded-full bg-[#0e6ba8]"></span>
                         Project-First Workspace
                     </span>
                     <h2 class="text-2xl sm:text-3xl font-bold text-[#0c2238] tracking-tight">Your Projects</h2>
-                    <p class="text-[#486581] text-sm mt-1">Create a project workspace first, then open it to deploy and manage its MicroVMs.</p>
+                    <p class="text-[#486581] text-sm mt-1">Create a project workspace first, then open it to deploy, hibernate, and manage its MicroVMs under your account quota.</p>
                 </div>
                 <div class="flex flex-wrap items-center gap-2">
                     <div class="alpine-card px-3.5 py-2 rounded-xl text-xs font-semibold text-[#1e3a52] flex items-center gap-2">
@@ -118,7 +119,7 @@
                 </div>
             </div>
 
-            <div id="daemon-status-banner" class="hidden alpine-card border-amber-300 bg-amber-50/90 px-4 py-3 rounded-xl text-xs font-medium text-amber-900">
+            <div id="daemon-status-banner" class="hidden alpine-card cryo-banner-amber px-4 py-3 rounded-xl text-xs font-medium">
                 Hypervisor daemon unreachable — displaying your persisted projects. Live VM telemetry will resume automatically once the daemon is online.
             </div>
 
@@ -130,7 +131,7 @@
                     <div class="alpine-card-header px-6 py-4 flex flex-wrap items-center justify-between gap-2">
                         <div>
                             <h3 class="text-base font-bold text-[#0c2238]">Create New Project</h3>
-                            <p class="text-xs text-[#486581]">Create a dedicated workspace before deploying MicroVMs.</p>
+                            <p class="text-xs text-[#486581]">Each project defines an isolated workspace boundary for its MicroVMs and inter-project network routing.</p>
                         </div>
                     </div>
                     <div class="p-5 sm:p-6">
@@ -156,14 +157,14 @@
                     <div class="alpine-card-header px-6 py-4 flex items-center justify-between">
                         <div>
                             <h3 class="text-base font-bold text-[#0c2238]">Owned Project Workspaces</h3>
-                            <p class="text-xs text-[#486581]">Open any project card to deploy and control its MicroVMs.</p>
+                            <p class="text-xs text-[#486581]">Open any project card to deploy MicroVMs, configure auto-sleep schedules, attach volumes, or launch a persistent console.</p>
                         </div>
-                        <span id="projects-count-badge" class="text-xs font-semibold px-2.5 py-1 bg-white/90 border border-sky-200 text-[#0b4f7c] rounded-full shrink-0 whitespace-nowrap">0 Projects</span>
+                        <span id="projects-count-badge" class="cryo-chip text-xs font-semibold px-2.5 py-1 rounded-full shrink-0 whitespace-nowrap">0 Projects</span>
                     </div>
                     <div class="p-5 sm:p-6">
                         <div id="projects-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
                         <div id="projects-empty-state" class="hidden text-center py-10 px-4">
-                            <div class="w-12 h-12 mx-auto rounded-2xl bg-sky-100/80 border border-sky-200 flex items-center justify-center text-xl mb-3">🏔️</div>
+                            <div class="cryo-icon-box w-12 h-12 mx-auto rounded-2xl flex items-center justify-center text-xl mb-3">🏔️</div>
                             <p class="text-sm font-semibold text-[#0c2238]">No projects in your workspace yet</p>
                             <p class="text-xs text-[#486581] mt-1">Create a project above, then open it to deploy your first MicroVM.</p>
                         </div>

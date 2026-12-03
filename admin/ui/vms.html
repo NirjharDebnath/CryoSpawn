@@ -23,13 +23,15 @@
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <div>
                     <h1 class="text-2xl font-bold text-[#0c2238]">Global MicroVM Fleet</h1>
-                    <p class="text-xs text-[#486581] mt-0.5">Manage every tenant's MicroVMs (?all=true), port exposure, and web consoles.</p>
+                    <p class="text-xs text-[#486581] mt-0.5">Inspect every tenant's MicroVMs (<code class="font-mono">?all=true</code>), stream live CPU/RAM metrics, manage port exposure &amp; cron schedules, or clean up orphaned TAPs/sockets.</p>
                 </div>
                 <div class="flex flex-wrap items-center gap-2">
                     <label class="flex items-center gap-2 text-xs font-semibold bg-white border border-sky-200 px-3 py-2 rounded-xl cursor-pointer shadow-sm">
                         <input id="metrics-toggle" type="checkbox" onchange="toggleMetricsPolling(this.checked)" class="accent-[#0b4f7c]">
                         <span>Live Telemetry &amp; Graphs</span>
                     </label>
+                    <button onclick="hibernateAllVMs()" class="text-xs font-semibold px-3 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200">Hibernate All</button>
+                    <button onclick="cleanupAllTaps()" class="text-xs font-semibold px-3 py-2 rounded-xl bg-sky-50 hover:bg-sky-100 text-[#0b4f7c] border border-sky-200">Cleanup TAPs &amp; Sockets</button>
                     <button onclick="deleteAllVMs()" class="text-xs font-semibold px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200">Delete All VMs</button>
                 </div>
             </div>
@@ -295,6 +297,22 @@
             }).join('');
         }
 
+        async function hibernateAllVMs() {
+            if (!confirm('Hibernate ALL running MicroVMs?')) return;
+            const r = await api('/api/admin/emergency/hibernate-all', { method: 'POST' });
+            const d = await r.json().catch(() => ({}));
+            if (!r.ok) showAdminToast(d.error || 'Hibernate all failed', 'error');
+            else showAdminToast(`Hibernated ${d.count ?? 0} VM(s).`, 'success');
+            loadVMs(true);
+        }
+        async function cleanupAllTaps() {
+            if (!confirm('Clean up stale TAP interfaces & sockets?')) return;
+            const r = await api('/api/admin/emergency/cleanup-orphans', { method: 'POST' });
+            const d = await r.json().catch(() => ({}));
+            if (!r.ok) showAdminToast(d.error || 'Cleanup failed', 'error');
+            else showAdminToast('Cleaned up stale TAPs & sockets.', 'success');
+            loadVMs(true);
+        }
         async function vmPost(uuid, act) {
             const r = await api(`/api/admin/daemon-api/vms/${encodeURIComponent(uuid)}/${act}`, { method: 'POST' });
             const d = await r.json().catch(() => ({}));

@@ -24,7 +24,10 @@
 
             <!-- User Management -->
             <section class="bg-white rounded-2xl border border-sky-200 p-5 shadow-sm space-y-4">
-                <h2 class="text-base font-bold text-[#0c2238]">User Accounts</h2>
+                <div>
+                    <h2 class="text-base font-bold text-[#0c2238]">User Accounts</h2>
+                    <p class="text-xs text-[#486581] mt-0.5">Provision or remove tenant and administrator accounts stored in the control-plane database.</p>
+                </div>
                 <form id="admin-user-form" class="flex flex-wrap gap-2">
                     <input id="u-name" type="text" placeholder="username" required class="text-xs border border-sky-200 rounded-lg px-2.5 py-1.5 flex-1 min-w-[120px]">
                     <input id="u-pass" type="password" placeholder="password (>=6)" required class="text-xs border border-sky-200 rounded-lg px-2.5 py-1.5 flex-1 min-w-[130px]">
@@ -49,7 +52,10 @@
             <!-- SQLite Explorer + Custom SQL -->
             <section class="bg-white rounded-2xl border border-sky-200 shadow-sm overflow-hidden">
                 <div class="px-5 py-4 border-b border-sky-100 flex flex-wrap items-center justify-between gap-3">
-                    <h2 class="text-base font-bold text-[#0c2238]">SQLite Explorer</h2>
+                    <div>
+                        <h2 class="text-base font-bold text-[#0c2238]">SQLite Explorer</h2>
+                        <p class="text-xs text-[#486581] mt-0.5">Browse live table rows across users, projects, VMs, volumes, and network links.</p>
+                    </div>
                     <div class="flex flex-wrap items-center gap-2">
                         <div id="sqlite-tabs" class="flex flex-wrap gap-1.5"></div>
                         <button onclick="loadSqlite()" class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-sky-50 border border-sky-200 text-[#0b4f7c]">Refresh DB</button>

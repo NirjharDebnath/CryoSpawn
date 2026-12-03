@@ -821,7 +821,7 @@ public:
         try {
             if (!std::filesystem::exists(vm_rootfs)) {
                 std::cout << "[*] Cloning disk image for VM " << id << "...\n";
-                if (run_exec({"cp", "--reflink=auto", "--sparse=always", base_path.string(), vm_rootfs.string()}) != 0) {
+                if (run_exec({"cp", "--reflink=auto", base_path.string(), vm_rootfs.string()}) != 0) {
                     std::cerr << "[-] Failed to clone rootfs\n";
                     return fail_boot();
                 }
@@ -1019,8 +1019,17 @@ public:
         }
         wake_listener_.add_hibernated_ip(guest_ip);
         
-        // 4. Kill the Firecracker process to free host RAM
-        if (pid > 0) kill(pid, SIGKILL);
+        // 4. Kill the Firecracker process and wait for it to release TAP/disk FDs
+        if (pid > 0) {
+            kill(pid, SIGKILL);
+            int status = 0;
+            for (int i = 0; i < 100; ++i) {
+                if (waitpid(pid, &status, WNOHANG) > 0 || kill(pid, 0) != 0) break;
+                std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            }
+            std::lock_guard<std::mutex> lock(mtx);
+            pid_to_slot.erase(pid);
+        }
         return true;
     }
 
@@ -1115,7 +1124,37 @@ public:
             db.update_status(id, "running");
         }
         wake_listener_.remove_hibernated_ip(vm.ip);
+        sync_vm_clock_async(vm.ip);
         return true;
+    }
+
+    static void sync_vm_clock_async(const std::string& guest_ip) {
+        if (guest_ip.empty()) return;
+        std::string key_path = config::BASE_PATH + "/ubuntu-24.04.id_rsa";
+        std::error_code ec;
+        if (!std::filesystem::exists(key_path, ec)) return;
+
+        std::thread([guest_ip, key_path]() {
+            for (int attempt = 0; attempt < 4; ++attempt) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(attempt == 0 ? 120 : 400));
+                int64_t now = now_epoch_sec();
+                int rc = run_exec({
+                    "ssh",
+                    "-i", key_path,
+                    "-o", "StrictHostKeyChecking=no",
+                    "-o", "UserKnownHostsFile=/dev/null",
+                    "-o", "BatchMode=yes",
+                    "-o", "ConnectTimeout=2",
+                    "-o", "LogLevel=ERROR",
+                    "root@" + guest_ip,
+                    "date -u -s @" + std::to_string(now) + " >/dev/null 2>&1"
+                }, true);
+                if (rc == 0) {
+                    std::cout << "[Clock Sync] Synced guest clock on " << guest_ip << " to " << now << "\n";
+                    return;
+                }
+            }
+        }).detach();
     }
 
     void handle_wake_packet(const std::string& src_ip, const std::string& dst_ip) {
@@ -1315,7 +1354,7 @@ public:
         if (id1 == id2) return false;
         if (is_admin) return true;
         if (vms.find(id1) == vms.end() || vms.find(id2) == vms.end()) return false;
-        if (vms[id1].owner_id != user_id || vms[id2].owner_id != user_id) return false;
+        if (vms[id1].owner_id != user_id && vms[id2].owner_id != user_id) return false;
         return true;
     }
 
@@ -1328,18 +1367,20 @@ public:
         return (vms[id1].allow_interproject_routing && vms[id2].allow_interproject_routing);
     }
 
-    bool link_microvms(int id1, int id2, int owner_id = -1) {
+    bool link_microvms(int id1, int id2, int owner_id = -1, bool allow_cross_user = false) {
         std::lock_guard<std::mutex> lock(mtx);
         if (id1 == id2) return false;
         if (vms.find(id1) == vms.end() || vms.find(id2) == vms.end()) return false;
         if (vms[id1].status == "terminating" || vms[id2].status == "terminating") return false;
-        if (vms[id1].owner_id != vms[id2].owner_id) return false;
-        bool same_proj = (vms[id1].project_name == vms[id2].project_name);
-        if (!same_proj && (!vms[id1].allow_interproject_routing || !vms[id2].allow_interproject_routing)) {
-            return false;
+        if (!allow_cross_user) {
+            if (vms[id1].owner_id != vms[id2].owner_id) return false;
+            bool same_proj = (vms[id1].project_name == vms[id2].project_name);
+            if (!same_proj && (!vms[id1].allow_interproject_routing || !vms[id2].allow_interproject_routing)) {
+                return false;
+            }
         }
         int effective_owner = (owner_id > 0) ? owner_id : vms[id1].owner_id;
-        std::string link_proj = same_proj ? vms[id1].project_name : "interproject";
+        std::string link_proj = allow_cross_user ? "peering" : ((vms[id1].project_name == vms[id2].project_name) ? vms[id1].project_name : "interproject");
         if (db.add_link(link_proj, id1, id2, effective_owner)) {
             link_taps(vms[id1].tap_name, vms[id2].tap_name);
         }

@@ -368,7 +368,7 @@ function showAdminToast(message, type = 'info', durationMs = 4000) {
     const backdrop = document.createElement('div');
     backdrop.id = 'cryo-alpine-backdrop';
     backdrop.setAttribute('aria-hidden', 'true');
-    backdrop.style.cssText = 'position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden;background:linear-gradient(180deg,#f3f8fc 0%,#e9f3fa 55%,#edf6f1 100%);';
+    backdrop.style.cssText = 'position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden;background:linear-gradient(180deg,#f3f8fc 0%,#e9f3fa 55%,#edf6f1 100%);';
     backdrop.innerHTML = `
         <svg viewBox="0 0 1440 320" preserveAspectRatio="none" style="position:absolute;bottom:0;left:0;width:100%;height:30vh;min-height:170px;opacity:0.35;">
             <path d="M0,260 L140,145 L260,210 L420,95 L590,205 L760,115 L930,215 L1110,105 L1280,195 L1440,130 L1440,320 L0,320 Z" fill="#cbdbe9"/>

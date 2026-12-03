@@ -4,7 +4,9 @@ CryoSpawn runs Linux Firecracker MicroVMs on a Linux host. The C++ daemon manage
 
 > **In one request:** A browser reaches the Flask dashboard. Flask checks the user's session and forwards VM API calls to the loopback-only C++ daemon. The daemon configures Firecracker, attaches a private TAP interface and disk, and starts the guest. When enabled, a Ghost Proxy exposes guest ports through local Unix sockets and can resume a hibernated guest when a connection arrives.
 
-[Open the interactive architecture flow map](../){ .md-button .md-button--primary }
+[Open the Animated Flow Map →](../flow/){ .md-button .md-button--primary }
+[← Back to Landing Page](../){ .md-button }
+[Open Users Dashboard ↗](https://cryospawn.zibai.space/dashboard){ .md-button }
 
 ## Quick service map
 

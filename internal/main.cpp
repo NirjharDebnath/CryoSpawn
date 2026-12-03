@@ -41,6 +41,7 @@ int main(int argc, char* argv[]) {
 
     VMManager manager;
     httplib::Server svr;
+    svr.new_task_queue = [] { return new httplib::ThreadPool(32); };
     global_svr = &svr;
 
     register_routes(svr, manager, KERNEL_PATH, ROOTFS_PATH);

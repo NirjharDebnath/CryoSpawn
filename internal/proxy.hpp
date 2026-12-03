@@ -15,6 +15,7 @@
 #include <vector>
 #include <atomic>
 #include <chrono>
+#include <poll.h>
 
 // Forward declare callbacks
 using WakeCallback = std::function<bool(int)>;
@@ -23,7 +24,7 @@ using StatusCallback = std::function<bool(int)>;
 inline std::mutex proxy_registry_mutex;
 inline std::map<std::string, int> active_proxies;
 inline std::atomic<int> active_proxy_connections{0};
-constexpr int MAX_PROXY_CONNECTIONS = 128;
+constexpr int MAX_PROXY_CONNECTIONS = 2048;
 
 inline std::mutex vm_activity_mutex;
 inline std::unordered_map<int, int> vm_active_connections;
@@ -74,29 +75,49 @@ struct ProxyConnGuard {
     }
 };
 
-inline void relay_half(int src_fd, int dst_fd, int vm_id = -1) {
-    char buffer[16384];
+inline void relay_bidirectional(int client_fd, int vm_fd, int vm_id = -1) {
+    char buffer[32768];
     int64_t last_touch = 0;
-    while (true) {
-        ssize_t bytes = recv(src_fd, buffer, sizeof(buffer), 0);
-        if (bytes <= 0) break; // Connection closed or error
-        int64_t now = now_epoch_sec();
-        if (now > last_touch) {
-            touch_vm_activity(vm_id);
-            last_touch = now;
-        }
-        
-        ssize_t total_sent = 0;
-        while (total_sent < bytes) {
-            ssize_t s = send(dst_fd, buffer + total_sent, bytes - total_sent, MSG_NOSIGNAL);
-            if (s <= 0) goto end;
-            total_sent += s;
+    bool client_open = true;
+    bool vm_open = true;
+
+    while (client_open || vm_open) {
+        struct pollfd fds[2]{};
+        int nfds = 0;
+        if (client_open) { fds[nfds].fd = client_fd; fds[nfds].events = POLLIN; nfds++; }
+        if (vm_open) { fds[nfds].fd = vm_fd; fds[nfds].events = POLLIN; nfds++; }
+        if (nfds == 0) break;
+
+        int pr = poll(fds, nfds, 30000);
+        if (pr <= 0) break;
+
+        for (int i = 0; i < nfds; ++i) {
+            if (!(fds[i].revents & (POLLIN | POLLHUP | POLLERR))) continue;
+            int src = fds[i].fd;
+            int dst = (src == client_fd) ? vm_fd : client_fd;
+            ssize_t bytes = recv(src, buffer, sizeof(buffer), 0);
+            if (bytes <= 0) {
+                if (src == client_fd) { client_open = false; shutdown(vm_fd, SHUT_WR); }
+                else { vm_open = false; shutdown(client_fd, SHUT_WR); }
+                continue;
+            }
+            int64_t now = now_epoch_sec();
+            if (now > last_touch) {
+                touch_vm_activity(vm_id);
+                last_touch = now;
+            }
+            ssize_t total_sent = 0;
+            while (total_sent < bytes) {
+                ssize_t s = send(dst, buffer + total_sent, bytes - total_sent, MSG_NOSIGNAL);
+                if (s <= 0) {
+                    client_open = false;
+                    vm_open = false;
+                    break;
+                }
+                total_sent += s;
+            }
         }
     }
-end:
-    // Half-close write side of destination to signal clean EOF to peer
-    shutdown(dst_fd, SHUT_WR);
-    shutdown(src_fd, SHUT_RD);
 }
 
 inline void handle_proxy_client(int client_sock, std::string vm_ip, int vm_port, int vm_id, WakeCallback wake_fn, StatusCallback status_fn) {
@@ -105,8 +126,7 @@ inline void handle_proxy_client(int client_sock, std::string vm_ip, int vm_port,
     if (status_fn(vm_id)) {
         std::cout << "[Ghost Proxy] Traffic detected! Waking/starting VM " << vm_id << "...\n";
         wake_fn(vm_id);
-        // Give the microVM time to initialize its network interface
-        std::this_thread::sleep_for(std::chrono::milliseconds(500)); 
+        std::this_thread::sleep_for(std::chrono::milliseconds(20)); 
     }
 
     // 2. Connect to the internal VM
@@ -118,10 +138,10 @@ inline void handle_proxy_client(int client_sock, std::string vm_ip, int vm_port,
 
     int vm_sock = -1;
     bool connected = false;
-    for (int i = 0; i < 50; i++) {
+    for (int i = 0; i < 250; i++) {
         vm_sock = socket(AF_INET, SOCK_STREAM, 0);
         if (vm_sock < 0) {
-            std::this_thread::sleep_for(std::chrono::milliseconds(200));
+            std::this_thread::sleep_for(std::chrono::milliseconds(40));
             continue;
         }
         if (connect(vm_sock, (struct sockaddr*)&vm_addr, sizeof(vm_addr)) == 0) {
@@ -130,7 +150,7 @@ inline void handle_proxy_client(int client_sock, std::string vm_ip, int vm_port,
         }
         close(vm_sock);
         vm_sock = -1;
-        std::this_thread::sleep_for(std::chrono::milliseconds(200));
+        std::this_thread::sleep_for(std::chrono::milliseconds(40));
     }
 
     if (!connected || vm_sock < 0) {
@@ -142,12 +162,8 @@ inline void handle_proxy_client(int client_sock, std::string vm_ip, int vm_port,
 
     std::cout << "[Ghost Proxy] Connected to VM " << vm_id << " (" << vm_ip << ":" << vm_port << "). Relaying data...\n";
 
-    // 3. Bidirectional relay with clean half-close and coordinated single close
-    std::thread t([client_sock, vm_sock, vm_id]() {
-        relay_half(client_sock, vm_sock, vm_id);
-    });
-    relay_half(vm_sock, client_sock, vm_id);
-    t.join();
+    // 3. Single-thread poll() bidirectional relay (halves thread overhead per connection)
+    relay_bidirectional(client_sock, vm_sock, vm_id);
 
     close(client_sock);
     close(vm_sock);
@@ -231,7 +247,7 @@ inline void run_ghost_proxy(const std::string& uds_path, std::string vm_ip, int 
         symlink(uds_path.c_str(), legacy_sock.c_str());
     }
 
-    listen(server_fd, 20);
+    listen(server_fd, 512);
     {
         std::lock_guard<std::mutex> lock(proxy_registry_mutex);
         active_proxies[uds_path] = server_fd;
@@ -274,7 +290,7 @@ inline void run_ghost_proxy_tcp(int host_port, std::string vm_ip, int vm_port, i
         return;
     }
 
-    listen(server_fd, 20);
+    listen(server_fd, 512);
     std::string key = "tcp:" + std::to_string(host_port);
     {
         std::lock_guard<std::mutex> lock(proxy_registry_mutex);
