@@ -141,7 +141,7 @@ sequenceDiagram
         N->>S: /tmp/cryo-<hex>_80.sock
         S->>G: Accepted stream
         G->>V: Wake/start if needed; connect to guest port 80
-        V-->>Client: Response relayed back through Ghost Proxy and Nginx
+        V->>Client: Response relayed back through Ghost Proxy and Nginx
     end
 ```
 
