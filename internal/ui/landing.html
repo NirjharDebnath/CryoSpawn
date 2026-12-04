@@ -6,7 +6,12 @@
     <title>CryoSpawn — Ephemeral Firecracker MicroVMs</title>
     <link rel="icon" type="image/svg+xml" href="./favicon.svg">
     <script src="https://cdn.tailwindcss.com"></script>
-    <script>try{if(localStorage.getItem('cryospawn_theme')==='moonlight')document.documentElement.classList.add('moonlight');}catch(_){}</script>
+    <script>
+        if (window.location.protocol === 'file:' || window.location.hostname.endsWith('github.io')) {
+            document.documentElement.classList.add('static-pages');
+        }
+        try { if (localStorage.getItem('cryospawn_theme') === 'moonlight') document.documentElement.classList.add('moonlight'); } catch (_) {}
+    </script>
     <style>
         :root {
             --bg-grad: linear-gradient(180deg, #f3f8fc 0%, #e7f2fa 55%, #ecf6ef 100%);
@@ -73,6 +78,10 @@
             width: 0%;
             transition: width 1.2s cubic-bezier(0.22, 1, 0.36, 1);
         }
+        html.static-pages [data-static-pages-remove] { display: none !important; }
+        @media (min-width: 768px) {
+            html.static-pages .portal-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        }
     </style>
 </head>
 <body class="min-h-screen relative antialiased">
@@ -117,10 +126,10 @@
             </div>
         </div>
         <nav class="flex flex-wrap items-center gap-2 sm:gap-2.5" aria-label="Primary Navigation">
-            <a data-pages-path="flow/" href="https://nirjhardebnath.github.io/CryoSpawn/flow/" class="glass-card px-3 py-2 rounded-xl text-xs font-semibold hover:opacity-90 flex items-center gap-1.5">
+            <a data-static-pages-remove data-pages-path="flow/" href="https://nirjhardebnath.github.io/CryoSpawn/flow/" class="glass-card px-3 py-2 rounded-xl text-xs font-semibold hover:opacity-90 flex items-center gap-1.5">
                 <span>🗺️</span><span>Flow Map</span>
             </a>
-            <a data-pages-path="docs/" href="https://nirjhardebnath.github.io/CryoSpawn/docs/" class="glass-card px-3 py-2 rounded-xl text-xs font-semibold hover:opacity-90 flex items-center gap-1.5">
+            <a data-static-pages-remove data-pages-path="docs/" href="https://nirjhardebnath.github.io/CryoSpawn/docs/" class="glass-card px-3 py-2 rounded-xl text-xs font-semibold hover:opacity-90 flex items-center gap-1.5">
                 <span>📚</span><span>Docs</span>
             </a>
             <a href="https://github.com/NirjharDebnath/CryoSpawn" target="_blank" rel="noopener" class="glass-card px-3 py-2 rounded-xl text-xs font-semibold hover:opacity-90 hidden sm:inline-flex items-center gap-1.5">
@@ -130,8 +139,8 @@
                 <span id="theme-icon">🌙</span>
                 <span id="theme-label">Moonlight</span>
             </button>
-            <a data-host-path="/login" href="/login" class="glass-card px-4 py-2 rounded-xl text-xs font-semibold hover:opacity-90">Sign In</a>
-            <a data-host-path="/login?mode=register" href="/login?mode=register" class="cta-primary px-4 py-2 rounded-xl text-xs font-semibold shadow-sm">Get Started</a>
+            <a data-static-pages-remove data-host-path="/login" href="/login" class="glass-card px-4 py-2 rounded-xl text-xs font-semibold hover:opacity-90">Sign In</a>
+            <a data-static-pages-remove data-host-path="/login?mode=register" href="/login?mode=register" class="cta-primary px-4 py-2 rounded-xl text-xs font-semibold shadow-sm">Get Started</a>
         </nav>
     </header>
 
@@ -152,14 +161,14 @@
                 persistent drives, and an instant browser terminal.
             </p>
             <div class="flex flex-wrap justify-center gap-3 pt-2">
-                <a data-host-path="/login" href="/login" class="cta-primary px-6 py-3 rounded-xl text-sm font-semibold shadow-md inline-flex items-center gap-2">
+                <a data-static-pages-remove data-host-path="/login" href="/login" class="cta-primary px-6 py-3 rounded-xl text-sm font-semibold shadow-md inline-flex items-center gap-2">
                     <span>Open Users Dashboard</span>
                     <span>&rarr;</span>
                 </a>
-                <a data-pages-path="flow/" href="https://nirjhardebnath.github.io/CryoSpawn/flow/" class="glass-card px-5 py-3 rounded-xl text-sm font-semibold inline-flex items-center gap-2">
+                <a data-static-pages-remove data-pages-path="flow/" href="https://nirjhardebnath.github.io/CryoSpawn/flow/" class="glass-card px-5 py-3 rounded-xl text-sm font-semibold inline-flex items-center gap-2">
                     <span>🗺️</span><span>Animated Flow Map</span>
                 </a>
-                <a data-pages-path="docs/" href="https://nirjhardebnath.github.io/CryoSpawn/docs/" class="glass-card px-5 py-3 rounded-xl text-sm font-semibold inline-flex items-center gap-2">
+                <a data-static-pages-remove data-pages-path="docs/" href="https://nirjhardebnath.github.io/CryoSpawn/docs/" class="glass-card px-5 py-3 rounded-xl text-sm font-semibold inline-flex items-center gap-2">
                     <span>📚</span><span>Zensical Docs</span>
                 </a>
                 <a href="#benchmarks" class="glass-card px-5 py-3 rounded-xl text-sm font-semibold">Benchmarks</a>
@@ -176,10 +185,10 @@
         </section>
 
         <!-- Ecosystem Portal Cards -->
-        <section class="grid grid-cols-1 md:grid-cols-3 gap-5">
+        <section class="portal-grid grid grid-cols-1 md:grid-cols-3 gap-5">
             <a data-pages-path="docs/" href="https://nirjhardebnath.github.io/CryoSpawn/docs/" class="glass-card rounded-2xl p-6 space-y-2.5 block group">
                 <div class="flex items-center justify-between">
-                    <span class="text-sm font-bold flex items-center gap-2"><span>📚</span><span>CryoSpawn Docs (Zensical)</span></span>
+                    <span class="text-sm font-bold flex items-center gap-2"><span>📚</span><span>CryoSpawn Documentation</span></span>
                     <span class="text-xs font-semibold" style="color:var(--accent);">Read &rarr;</span>
                 </div>
                 <p class="text-xs muted-copy leading-relaxed">
@@ -188,14 +197,14 @@
             </a>
             <a data-pages-path="flow/" href="https://nirjhardebnath.github.io/CryoSpawn/flow/" class="glass-card rounded-2xl p-6 space-y-2.5 block group">
                 <div class="flex items-center justify-between">
-                    <span class="text-sm font-bold flex items-center gap-2"><span>🗺️</span><span>Animated Procedures &amp; Flow Map</span></span>
+                    <span class="text-sm font-bold flex items-center gap-2"><span>🗺️</span><span>Animated Architecture &amp; Flow Map</span></span>
                     <span class="text-xs font-semibold" style="color:var(--accent);">Explore &rarr;</span>
                 </div>
                 <p class="text-xs muted-copy leading-relaxed">
                     Watch every CryoSpawn procedure live—from VM creation, hibernation, and Ghost Proxy wake-on-traffic to <code class="font-mono">iptables</code> links, slot addressing, and teardown.
                 </p>
             </a>
-            <a data-host-path="/login" href="/login" class="glass-card rounded-2xl p-6 space-y-2.5 block group">
+            <a data-static-pages-remove data-host-path="/login" href="/login" class="glass-card rounded-2xl p-6 space-y-2.5 block group">
                 <div class="flex items-center justify-between">
                     <span class="text-sm font-bold flex items-center gap-2"><span>🖥️</span><span>Users Panel &amp; Dashboard</span></span>
                     <span id="card-host-badge" class="text-xs font-semibold" style="color:var(--accent);">Launch &rarr;</span>
@@ -386,6 +395,9 @@
         function updatePortalLinks() {
             const hostBase = getConfiguredHostUrl();
             const pagesRoot = getPagesRoot();
+            if (isStaticPagesHost) {
+                document.querySelectorAll('[data-static-pages-remove]').forEach((el) => el.remove());
+            }
             document.querySelectorAll('[data-pages-path]').forEach((el) => {
                 const rel = el.getAttribute('data-pages-path') || '';
                 el.setAttribute('href', pagesRoot + rel);
