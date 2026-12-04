@@ -1,33 +1,70 @@
-/* CryoSpawn architecture flow site — own "deep ice" theme */
+/* CryoSpawn architecture flow site — alpine daylight and moonlight themes */
 :root {
-  --bg: #060a13;
-  --bg-2: #0a111f;
-  --surface: #0f1829;
-  --surface-2: #142036;
-  --line: #1f2d47;
-  --line-2: #2a3c5e;
-  --text: #e6eefb;
-  --muted: #8a9bbb;
-  --dim: #56667f;
+  color-scheme: light;
+  --bg: #ebf4fc;
+  --bg-2: #e7f2fa;
+  --surface: rgba(255, 255, 255, .84);
+  --surface-2: rgba(255, 255, 255, .68);
+  --line: rgba(168, 207, 238, .78);
+  --line-2: rgba(125, 182, 226, .9);
+  --text: #0c2238;
+  --muted: #486581;
+  --dim: #607d95;
+  --nav-bg: rgba(247, 251, 255, .84);
+  --map-bg: rgba(255, 255, 255, .62);
+  --zone-fill: rgba(203, 219, 233, .35);
+  --toggler-filter: none;
 
-  --ice: #5ee7ff;      /* control plane / requests */
-  --ice-soft: rgba(94, 231, 255, .14);
-  --run: #34d399;      /* running / on */
-  --run-soft: rgba(52, 211, 153, .16);
-  --sleep: #93b4ff;    /* hibernated */
-  --sleep-soft: rgba(147, 180, 255, .14);
-  --wake: #fbbf24;     /* booting / waking / restarting */
-  --wake-soft: rgba(251, 191, 36, .16);
-  --disk: #c084fc;     /* storage */
-  --disk-soft: rgba(192, 132, 252, .15);
-  --net: #f472b6;      /* netfilter / kernel */
-  --net-soft: rgba(244, 114, 182, .14);
-  --deny: #f87171;
-  --deny-soft: rgba(248, 113, 113, .16);
+  --ice: #0b4f7c;      /* control plane / requests */
+  --ice-soft: rgba(14, 107, 168, .12);
+  --run: #21805b;      /* running / on */
+  --run-soft: rgba(33, 128, 91, .14);
+  --sleep: #5478aa;    /* hibernated */
+  --sleep-soft: rgba(84, 120, 170, .14);
+  --wake: #9a6410;     /* booting / waking / restarting */
+  --wake-soft: rgba(184, 130, 36, .14);
+  --disk: #7651a2;     /* storage */
+  --disk-soft: rgba(118, 81, 162, .14);
+  --net: #b44f5e;      /* netfilter / kernel */
+  --net-soft: rgba(180, 79, 94, .13);
+  --deny: #bb4646;
+  --deny-soft: rgba(187, 70, 70, .14);
 
   --radius: 14px;
   --font: "Space Grotesk", system-ui, -apple-system, "Segoe UI", sans-serif;
   --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Consolas, monospace;
+}
+
+html.moonlight {
+  color-scheme: dark;
+  --bg: #050d1a;
+  --bg-2: #09182c;
+  --surface: rgba(13, 28, 48, .84);
+  --surface-2: rgba(15, 35, 57, .78);
+  --line: rgba(56, 189, 248, .22);
+  --line-2: rgba(56, 189, 248, .4);
+  --text: #e6f1ff;
+  --muted: #94b2d0;
+  --dim: #718ba6;
+  --nav-bg: rgba(5, 13, 26, .8);
+  --map-bg: rgba(5, 13, 26, .5);
+  --zone-fill: rgba(19, 40, 66, .35);
+  --toggler-filter: invert(1);
+
+  --ice: #38bdf8;
+  --ice-soft: rgba(56, 189, 248, .14);
+  --run: #34d399;
+  --run-soft: rgba(52, 211, 153, .16);
+  --sleep: #93b4ff;
+  --sleep-soft: rgba(147, 180, 255, .14);
+  --wake: #fbbf24;
+  --wake-soft: rgba(251, 191, 36, .16);
+  --disk: #c084fc;
+  --disk-soft: rgba(192, 132, 252, .15);
+  --net: #f472b6;
+  --net-soft: rgba(244, 114, 182, .14);
+  --deny: #f87171;
+  --deny-soft: rgba(248, 113, 113, .16);
 }
 
 * { box-sizing: border-box; }
@@ -39,23 +76,52 @@ body {
   font-family: var(--font);
   -webkit-font-smoothing: antialiased;
   overflow-x: hidden;
+  transition: background .4s ease, color .3s ease;
 }
 body::before {
   content: "";
   position: fixed; inset: 0;
   background:
-    radial-gradient(900px 500px at 85% -10%, rgba(94, 231, 255, .10), transparent 60%),
-    radial-gradient(700px 500px at -10% 30%, rgba(192, 132, 252, .07), transparent 60%),
-    linear-gradient(var(--line) 1px, transparent 1px) 0 0 / 44px 44px,
-    linear-gradient(90deg, var(--line) 1px, transparent 1px) 0 0 / 44px 44px;
-  opacity: .35;
+    radial-gradient(circle at 86% 6%, rgba(255, 255, 255, .9) 0%, rgba(212, 235, 253, .48) 34%, transparent 64%),
+    radial-gradient(circle at 12% 18%, rgba(212, 235, 253, .58) 0%, transparent 50%),
+    linear-gradient(155deg, #f9fcff 0%, #ebf4fc 42%, #ddecf9 76%, #edf6fd 100%);
   pointer-events: none;
   z-index: -1;
 }
+.moonlight body::before {
+  background:
+    radial-gradient(circle at 86% 6%, rgba(56, 189, 248, .16) 0%, rgba(14, 116, 144, .08) 34%, transparent 64%),
+    radial-gradient(circle at 12% 18%, rgba(30, 64, 175, .2) 0%, transparent 50%),
+    linear-gradient(160deg, #050d1a 0%, #09182c 48%, #091e23 100%);
+}
+.alpine-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+.alpine-backdrop svg { position: absolute; inset: auto 0 0; width: 100%; height: 38vh; min-height: 220px; opacity: .55; }
+.mountain-far { fill: #cbdbe9; }
+.snow-cap { fill: #fff; opacity: .86; }
+.meadow-far { fill: #cfe5d7; }
+.meadow-near { fill: #b9d9c6; }
+.torii { fill: #c94a4a; opacity: .72; }
+.pines { fill: #6d9c83; opacity: .65; }
+.moon { opacity: 0; transition: opacity .4s ease; }
+.moon circle:first-child { fill: #e0f2fe; opacity: .9; }
+.moon circle:last-child { fill: #07111f; }
+.moonlight .mountain-far { fill: #132842; }
+.moonlight .snow-cap { fill: #93c5fd; }
+.moonlight .meadow-far { fill: #102b28; }
+.moonlight .meadow-near { fill: #0c2220; }
+.moonlight .torii { fill: #e05d5d; }
+.moonlight .pines { fill: #2a5a4a; }
+.moonlight .moon { opacity: .92; }
 code, .mono { font-family: var(--mono); font-size: .86em; }
-code { color: var(--ice); background: rgba(94, 231, 255, .07); padding: .05em .35em; border-radius: 5px; }
+code { color: var(--ice); background: var(--ice-soft); padding: .05em .35em; border-radius: 5px; }
 a { color: var(--ice); }
-a:hover { color: #a5f3ff; }
+a:hover { color: color-mix(in srgb, var(--ice) 75%, var(--text)); }
 .text-muted-2 { color: var(--muted) !important; }
 
 /* ---------- shared width container ---------- */
@@ -65,7 +131,7 @@ a:hover { color: #a5f3ff; }
 /* ---------- nav ---------- */
 .site-nav {
   position: sticky; top: 0; z-index: 50;
-  background: rgba(6, 10, 19, .78);
+  background: var(--nav-bg);
   backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--line);
 }
@@ -75,13 +141,15 @@ a:hover { color: #a5f3ff; }
 .site-nav .nav-link { color: var(--muted); font-size: .92rem; }
 .site-nav .nav-link:hover, .site-nav .nav-link.active { color: var(--text); }
 .navbar-toggler { border-color: var(--line-2); }
-.navbar-toggler-icon { filter: invert(1); }
+.navbar-toggler-icon { filter: var(--toggler-filter); }
+.theme-toggle { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.badge.text-bg-dark { color: var(--text) !important; background: var(--surface-2) !important; border-color: var(--line-2) !important; }
 
 /* ---------- hero ---------- */
 .hero { padding: 44px 0 14px; }
 .hero h1 { font-weight: 700; font-size: clamp(2rem, 4.2vw, 3rem); letter-spacing: -.02em; line-height: 1.05; }
 .hero h1 .grad {
-  background: linear-gradient(90deg, var(--ice), #a5b4fc 55%, var(--disk));
+  background: linear-gradient(90deg, var(--ice), #5e8fb3 55%, var(--disk));
   -webkit-background-clip: text; background-clip: text; color: transparent;
 }
 .hero .lead { color: var(--muted); max-width: 720px; font-size: 1rem; }
@@ -120,12 +188,12 @@ a:hover { color: #a5f3ff; }
 .btn-ctl:disabled { opacity: .4; }
 
 .map-body { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 10px; padding-top: 10px; align-items: stretch; }
-.map-scroll { overflow-x: auto; border-radius: 12px; background: rgba(6, 10, 19, .6); border: 1px solid var(--line); }
+.map-scroll { overflow-x: auto; border-radius: 12px; background: var(--map-bg); border: 1px solid var(--line); }
 .map-scroll, .log-list { scrollbar-width: none; -ms-overflow-style: none; }
 .map-scroll::-webkit-scrollbar, .log-list::-webkit-scrollbar { display: none; }
 #map { display: block; width: 100%; height: auto; }
 
-.zone-rect { fill: rgba(20, 32, 54, .35); stroke: var(--line-2); stroke-dasharray: 6 6; }
+.zone-rect { fill: var(--zone-fill); stroke: var(--line-2); stroke-dasharray: 6 6; }
 .zone-label { fill: var(--dim); font: 600 13px var(--mono); letter-spacing: .12em; text-transform: uppercase; }
 
 .edge { fill: none; stroke: var(--line-2); stroke-width: 2; transition: stroke .3s, opacity .3s; }
@@ -167,7 +235,7 @@ a:hover { color: #a5f3ff; }
 .vm.st-booting, .vm.st-waking, .vm.st-restarting, .vm.st-paused { --vc: var(--wake); }
 .vm.st-booting rect.box, .vm.st-waking rect.box, .vm.st-restarting rect.box, .vm.st-paused rect.box { stroke: var(--wake); animation: glowwake 1s ease-in-out infinite; }
 .vm.st-hibernated { --vc: var(--sleep); }
-.vm.st-hibernated rect.box { stroke: var(--sleep); fill: rgba(147, 180, 255, .07); stroke-dasharray: 3 4; }
+.vm.st-hibernated rect.box { stroke: var(--sleep); fill: var(--sleep-soft); stroke-dasharray: 3 4; }
 .vm.st-dead { --vc: var(--deny); }
 .vm.st-dead rect.box { stroke: var(--deny); }
 @keyframes glowwake { 50% { filter: drop-shadow(0 0 10px rgba(251, 191, 36, .55)); } }
