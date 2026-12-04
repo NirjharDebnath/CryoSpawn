@@ -79,6 +79,9 @@
             transition: width 1.2s cubic-bezier(0.22, 1, 0.36, 1);
         }
         html.static-pages [data-static-pages-remove] { display: none !important; }
+        @media (min-width: 768px) {
+            html.static-pages .portal-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        }
     </style>
 </head>
 <body class="min-h-screen relative antialiased">
@@ -182,10 +185,10 @@
         </section>
 
         <!-- Ecosystem Portal Cards -->
-        <section data-static-pages-remove class="grid grid-cols-1 md:grid-cols-3 gap-5">
+        <section class="portal-grid grid grid-cols-1 md:grid-cols-3 gap-5">
             <a data-pages-path="docs/" href="https://nirjhardebnath.github.io/CryoSpawn/docs/" class="glass-card rounded-2xl p-6 space-y-2.5 block group">
                 <div class="flex items-center justify-between">
-                    <span class="text-sm font-bold flex items-center gap-2"><span>📚</span><span>CryoSpawn Docs (Zensical)</span></span>
+                    <span class="text-sm font-bold flex items-center gap-2"><span>📚</span><span>CryoSpawn Documentation</span></span>
                     <span class="text-xs font-semibold" style="color:var(--accent);">Read &rarr;</span>
                 </div>
                 <p class="text-xs muted-copy leading-relaxed">
@@ -194,14 +197,14 @@
             </a>
             <a data-pages-path="flow/" href="https://nirjhardebnath.github.io/CryoSpawn/flow/" class="glass-card rounded-2xl p-6 space-y-2.5 block group">
                 <div class="flex items-center justify-between">
-                    <span class="text-sm font-bold flex items-center gap-2"><span>🗺️</span><span>Animated Procedures &amp; Flow Map</span></span>
+                    <span class="text-sm font-bold flex items-center gap-2"><span>🗺️</span><span>Animated Architecture &amp; Flow Map</span></span>
                     <span class="text-xs font-semibold" style="color:var(--accent);">Explore &rarr;</span>
                 </div>
                 <p class="text-xs muted-copy leading-relaxed">
                     Watch every CryoSpawn procedure live—from VM creation, hibernation, and Ghost Proxy wake-on-traffic to <code class="font-mono">iptables</code> links, slot addressing, and teardown.
                 </p>
             </a>
-            <a data-host-path="/login" href="/login" class="glass-card rounded-2xl p-6 space-y-2.5 block group">
+            <a data-static-pages-remove data-host-path="/login" href="/login" class="glass-card rounded-2xl p-6 space-y-2.5 block group">
                 <div class="flex items-center justify-between">
                     <span class="text-sm font-bold flex items-center gap-2"><span>🖥️</span><span>Users Panel &amp; Dashboard</span></span>
                     <span id="card-host-badge" class="text-xs font-semibold" style="color:var(--accent);">Launch &rarr;</span>
