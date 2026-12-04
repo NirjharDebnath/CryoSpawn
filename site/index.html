@@ -1,8 +1,16 @@
 <!doctype html>
-<html lang="en" data-bs-theme="dark">
+<html lang="en" data-bs-theme="light">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script>
+    try {
+      if (localStorage.getItem("cryospawn_theme") === "moonlight") {
+        document.documentElement.classList.add("moonlight");
+        document.documentElement.dataset.bsTheme = "dark";
+      }
+    } catch (_) {}
+  </script>
   <title>CryoSpawn Flow Map</title>
   <meta name="description" content="Animated map of how CryoSpawn logs you in, creates, networks, hibernates, wakes and cleans up Firecracker MicroVMs.">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><text y='14' font-size='14'>❄</text></svg>">
@@ -14,6 +22,25 @@
   <link rel="stylesheet" href="assets/css/style.css">
 </head>
 <body>
+
+<div class="alpine-backdrop" aria-hidden="true">
+  <svg viewBox="0 0 1440 360" preserveAspectRatio="none">
+    <path class="mountain-far" d="M0 290 140 165 260 230 420 105 590 225 760 125 930 235 1110 115 1280 210 1440 145v215H0z"/>
+    <path class="snow-cap" d="m420 105-50 40 32-5 18 18 22-18 30 8zm340 20-42 33 28-4 14 14 18-14 24 6zm350-10-45 37 29-4 16 14 20-14 28 6z"/>
+    <path class="meadow-far" d="M0 295q240-55 480-10t480-10 480 15v70H0z"/>
+    <path class="meadow-near" d="M0 318q360-40 720-8t720-5v55H0z"/>
+    <g class="torii" transform="translate(1235 242) scale(.6)">
+      <rect x="0" y="0" width="56" height="5" rx="2"/><rect x="6" y="10" width="44" height="4" rx="1"/>
+      <rect x="12" y="4" width="5" height="34"/><rect x="39" y="4" width="5" height="34"/>
+    </g>
+    <g class="pines">
+      <path d="m72 302 10-34 10 34zm23 4 13-44 13 44zm31 2 9-30 9 30zm1184-8 12-38 12 38zm28 4 10-30 10 30z"/>
+    </g>
+    <g class="moon">
+      <circle cx="1285" cy="72" r="34"/><circle cx="1300" cy="64" r="30"/>
+    </g>
+  </svg>
+</div>
 
 <nav class="navbar navbar-expand-lg site-nav">
   <div class="wrap">
@@ -31,6 +58,7 @@
         <li class="nav-item"><a class="nav-link" href="#flows-section">Flows</a></li>
         <li class="nav-item"><a class="nav-link" href="../docs/"><i class="bi bi-book me-1"></i>Docs</a></li>
         <li class="nav-item"><a class="nav-link" href="https://cryospawn.zibai.space/dashboard"><i class="bi bi-speedometer2 me-1"></i>Dashboard</a></li>
+        <li class="nav-item"><button class="btn-ctl theme-toggle" id="flow-theme-toggle" type="button" aria-label="Switch to moonlight theme"><i class="bi bi-moon-stars"></i><span>Moonlight</span></button></li>
         <li class="nav-item"><a class="nav-link" href="https://github.com/NirjharDebnath/CryoSpawn"><i class="bi bi-github"></i></a></li>
       </ul>
     </div>
@@ -300,5 +328,27 @@
 <script src="assets/js/map.js"></script>
 <script src="assets/js/flows.js"></script>
 <script src="assets/js/main.js"></script>
+<script>
+  (() => {
+    const root = document.documentElement;
+    const button = document.getElementById("flow-theme-toggle");
+    const icon = button.querySelector("i");
+    const label = button.querySelector("span");
+    const syncThemeControl = () => {
+      const moonlight = root.classList.contains("moonlight");
+      root.dataset.bsTheme = moonlight ? "dark" : "light";
+      icon.className = `bi ${moonlight ? "bi-sun" : "bi-moon-stars"}`;
+      label.textContent = moonlight ? "Daylight" : "Moonlight";
+      button.setAttribute("aria-label", `Switch to ${moonlight ? "daylight" : "moonlight"} theme`);
+    };
+    button.addEventListener("click", () => {
+      const moonlight = !root.classList.contains("moonlight");
+      root.classList.toggle("moonlight", moonlight);
+      try { localStorage.setItem("cryospawn_theme", moonlight ? "moonlight" : "daylight"); } catch (_) {}
+      syncThemeControl();
+    });
+    syncThemeControl();
+  })();
+</script>
 </body>
 </html>
