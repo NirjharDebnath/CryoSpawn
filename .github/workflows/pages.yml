@@ -4,10 +4,8 @@ on:
   push:
     branches: [main]
     paths:
-      - "site/**"
-      - "docs/**"
-      - "internal/ui/landing.html"
-      - "internal/ui/favicon.svg"
+      - "pages/**"
+      - "frontend/ui/favicon.svg"
       - "zensical.toml"
       - "README.md"
       - "DESIGN.md"
@@ -15,8 +13,7 @@ on:
       - ".github/workflows/pages.yml"
   pull_request:
     paths:
-      - "site/**"
-      - "docs/**"
+      - "pages/**"
       - "zensical.toml"
       - "README.md"
       - "DESIGN.md"
@@ -40,10 +37,10 @@ jobs:
       - name: Install Zensical
         run: pip install zensical
 
-      - name: Sync root architecture docs into docs/
+      - name: Sync root architecture docs into pages/docs/
         run: |
-          cp DESIGN.md docs/DESIGN.md
-          cp ROADMAP.md docs/ROADMAP.md
+          cp DESIGN.md pages/docs/DESIGN.md
+          cp ROADMAP.md pages/docs/ROADMAP.md
 
       - name: Build Zensical documentation
         run: zensical build
@@ -51,9 +48,9 @@ jobs:
       - name: Assemble combined GitHub Pages artifact (landing + flow + docs)
         run: |
           mkdir -p _pages/flow _pages/docs
-          cp internal/ui/landing.html _pages/index.html
-          cp internal/ui/favicon.svg _pages/favicon.svg
-          cp -r site/. _pages/flow/
+          cp pages/index.html _pages/index.html
+          cp frontend/ui/favicon.svg _pages/favicon.svg
+          cp -r pages/flow/. _pages/flow/
           cp -r _zensical_site/. _pages/docs/
           touch _pages/.nojekyll
 

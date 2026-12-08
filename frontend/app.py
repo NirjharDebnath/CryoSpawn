@@ -56,7 +56,7 @@ def get_internal_secret():
 
 _load_dotenv()
 
-app = Flask(__name__, static_folder='../internal/ui')
+app = Flask(__name__, static_folder='ui')
 app.secret_key = os.environ.get('CRYOSPAWN_SECRET_KEY') or secrets.token_hex(32)
 app.config['SESSION_COOKIE_HTTPONLY'] = True
 app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'

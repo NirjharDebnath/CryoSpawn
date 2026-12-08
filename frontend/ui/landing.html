@@ -7,9 +7,6 @@
     <link rel="icon" type="image/svg+xml" href="./favicon.svg">
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
-        if (window.location.protocol === 'file:' || window.location.hostname.endsWith('github.io')) {
-            document.documentElement.classList.add('static-pages');
-        }
         try { if (localStorage.getItem('cryospawn_theme') === 'moonlight') document.documentElement.classList.add('moonlight'); } catch (_) {}
     </script>
     <style>
@@ -78,10 +75,6 @@
             width: 0%;
             transition: width 1.2s cubic-bezier(0.22, 1, 0.36, 1);
         }
-        html.static-pages [data-static-pages-remove] { display: none !important; }
-        @media (min-width: 768px) {
-            html.static-pages .portal-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-        }
     </style>
 </head>
 <body class="min-h-screen relative antialiased">
@@ -126,10 +119,10 @@
             </div>
         </div>
         <nav class="flex flex-wrap items-center gap-2 sm:gap-2.5" aria-label="Primary Navigation">
-            <a data-static-pages-remove data-pages-path="flow/" href="https://nirjhardebnath.github.io/CryoSpawn/flow/" class="glass-card px-3 py-2 rounded-xl text-xs font-semibold hover:opacity-90 flex items-center gap-1.5">
+            <a href="https://nirjhardebnath.github.io/CryoSpawn/flow/" target="_blank" rel="noopener" class="glass-card px-3 py-2 rounded-xl text-xs font-semibold hover:opacity-90 flex items-center gap-1.5">
                 <span>🗺️</span><span>Flow Map</span>
             </a>
-            <a data-static-pages-remove data-pages-path="docs/" href="https://nirjhardebnath.github.io/CryoSpawn/docs/" class="glass-card px-3 py-2 rounded-xl text-xs font-semibold hover:opacity-90 flex items-center gap-1.5">
+            <a href="https://nirjhardebnath.github.io/CryoSpawn/docs/" target="_blank" rel="noopener" class="glass-card px-3 py-2 rounded-xl text-xs font-semibold hover:opacity-90 flex items-center gap-1.5">
                 <span>📚</span><span>Docs</span>
             </a>
             <a href="https://github.com/NirjharDebnath/CryoSpawn" target="_blank" rel="noopener" class="glass-card px-3 py-2 rounded-xl text-xs font-semibold hover:opacity-90 hidden sm:inline-flex items-center gap-1.5">
@@ -139,8 +132,8 @@
                 <span id="theme-icon">🌙</span>
                 <span id="theme-label">Moonlight</span>
             </button>
-            <a data-static-pages-remove data-host-path="/login" href="/login" class="glass-card px-4 py-2 rounded-xl text-xs font-semibold hover:opacity-90">Sign In</a>
-            <a data-static-pages-remove data-host-path="/login?mode=register" href="/login?mode=register" class="cta-primary px-4 py-2 rounded-xl text-xs font-semibold shadow-sm">Get Started</a>
+            <a href="/login" class="glass-card px-4 py-2 rounded-xl text-xs font-semibold hover:opacity-90">Sign In</a>
+            <a href="/login?mode=register" class="cta-primary px-4 py-2 rounded-xl text-xs font-semibold shadow-sm">Get Started</a>
         </nav>
     </header>
 
@@ -161,14 +154,14 @@
                 persistent drives, and an instant browser terminal.
             </p>
             <div class="flex flex-wrap justify-center gap-3 pt-2">
-                <a data-static-pages-remove data-host-path="/login" href="/login" class="cta-primary px-6 py-3 rounded-xl text-sm font-semibold shadow-md inline-flex items-center gap-2">
+                <a href="/login" class="cta-primary px-6 py-3 rounded-xl text-sm font-semibold shadow-md inline-flex items-center gap-2">
                     <span>Open Users Dashboard</span>
                     <span>&rarr;</span>
                 </a>
-                <a data-static-pages-remove data-pages-path="flow/" href="https://nirjhardebnath.github.io/CryoSpawn/flow/" class="glass-card px-5 py-3 rounded-xl text-sm font-semibold inline-flex items-center gap-2">
+                <a href="https://nirjhardebnath.github.io/CryoSpawn/flow/" target="_blank" rel="noopener" class="glass-card px-5 py-3 rounded-xl text-sm font-semibold inline-flex items-center gap-2">
                     <span>🗺️</span><span>Animated Flow Map</span>
                 </a>
-                <a data-static-pages-remove data-pages-path="docs/" href="https://nirjhardebnath.github.io/CryoSpawn/docs/" class="glass-card px-5 py-3 rounded-xl text-sm font-semibold inline-flex items-center gap-2">
+                <a href="https://nirjhardebnath.github.io/CryoSpawn/docs/" target="_blank" rel="noopener" class="glass-card px-5 py-3 rounded-xl text-sm font-semibold inline-flex items-center gap-2">
                     <span>📚</span><span>Zensical Docs</span>
                 </a>
                 <a href="#benchmarks" class="glass-card px-5 py-3 rounded-xl text-sm font-semibold">Benchmarks</a>
@@ -178,15 +171,12 @@
                     <span id="host-status-dot" class="w-2 h-2 rounded-full bg-amber-400"></span>
                     <span id="host-status-text">Checking live host status...</span>
                 </span>
-                <button id="host-config-btn" type="button" onclick="configureHostUrl()" class="hidden glass-card px-3 py-1.5 rounded-full font-medium muted-copy hover:opacity-90 cursor-pointer">
-                    Set Host URL
-                </button>
             </div>
         </section>
 
         <!-- Ecosystem Portal Cards -->
-        <section class="portal-grid grid grid-cols-1 md:grid-cols-3 gap-5">
-            <a data-pages-path="docs/" href="https://nirjhardebnath.github.io/CryoSpawn/docs/" class="glass-card rounded-2xl p-6 space-y-2.5 block group">
+        <section class="grid grid-cols-1 md:grid-cols-3 gap-5">
+            <a href="https://nirjhardebnath.github.io/CryoSpawn/docs/" target="_blank" rel="noopener" class="glass-card rounded-2xl p-6 space-y-2.5 block group">
                 <div class="flex items-center justify-between">
                     <span class="text-sm font-bold flex items-center gap-2"><span>📚</span><span>CryoSpawn Documentation</span></span>
                     <span class="text-xs font-semibold" style="color:var(--accent);">Read &rarr;</span>
@@ -195,7 +185,7 @@
                     Complete setup guides, Firecracker &amp; <code class="font-mono">/30</code> networking architecture, Ghost Proxy internals, Cloudflare Tunnel ingress, and HTTP/WebSocket API reference.
                 </p>
             </a>
-            <a data-pages-path="flow/" href="https://nirjhardebnath.github.io/CryoSpawn/flow/" class="glass-card rounded-2xl p-6 space-y-2.5 block group">
+            <a href="https://nirjhardebnath.github.io/CryoSpawn/flow/" target="_blank" rel="noopener" class="glass-card rounded-2xl p-6 space-y-2.5 block group">
                 <div class="flex items-center justify-between">
                     <span class="text-sm font-bold flex items-center gap-2"><span>🗺️</span><span>Animated Architecture &amp; Flow Map</span></span>
                     <span class="text-xs font-semibold" style="color:var(--accent);">Explore &rarr;</span>
@@ -204,7 +194,7 @@
                     Watch every CryoSpawn procedure live—from VM creation, hibernation, and Ghost Proxy wake-on-traffic to <code class="font-mono">iptables</code> links, slot addressing, and teardown.
                 </p>
             </a>
-            <a data-static-pages-remove data-host-path="/login" href="/login" class="glass-card rounded-2xl p-6 space-y-2.5 block group">
+            <a href="/login" class="glass-card rounded-2xl p-6 space-y-2.5 block group">
                 <div class="flex items-center justify-between">
                     <span class="text-sm font-bold flex items-center gap-2"><span>🖥️</span><span>Users Panel &amp; Dashboard</span></span>
                     <span id="card-host-badge" class="text-xs font-semibold" style="color:var(--accent);">Launch &rarr;</span>
@@ -359,57 +349,6 @@
             if (saved === 'moonlight') applyTheme(true);
         })();
 
-        // Static GitHub Pages vs Live Host link & reachability wiring
-        const DEFAULT_LIVE_HOST = 'https://cryospawn.zibai.space';
-        const PAGES_BASE = 'https://nirjhardebnath.github.io/CryoSpawn/';
-        const isStaticPagesHost = (
-            window.location.protocol === 'file:' ||
-            window.location.hostname.endsWith('github.io')
-        );
-
-        function getConfiguredHostUrl() {
-            if (!isStaticPagesHost) return window.location.origin;
-            try {
-                const params = new URLSearchParams(window.location.search);
-                const paramHost = (params.get('host') || '').trim();
-                if (paramHost && /^https?:\/\//i.test(paramHost)) {
-                    const clean = paramHost.replace(/\/+$/, '');
-                    localStorage.setItem('cryospawn_host_url', clean);
-                    return clean;
-                }
-                const saved = (localStorage.getItem('cryospawn_host_url') || '').trim();
-                if (saved && /^https?:\/\//i.test(saved)) return saved.replace(/\/+$/, '');
-            } catch (_) {}
-            return DEFAULT_LIVE_HOST;
-        }
-
-        function getPagesRoot() {
-            if (window.location.protocol === 'file:') return './';
-            if (window.location.hostname.endsWith('github.io')) {
-                const seg = window.location.pathname.split('/').filter(Boolean)[0] || '';
-                return seg ? ('/' + seg + '/') : '/';
-            }
-            return '/';
-        }
-
-        function updatePortalLinks() {
-            const hostBase = getConfiguredHostUrl();
-            const pagesRoot = getPagesRoot();
-            if (isStaticPagesHost) {
-                document.querySelectorAll('[data-static-pages-remove]').forEach((el) => el.remove());
-            }
-            document.querySelectorAll('[data-pages-path]').forEach((el) => {
-                const rel = el.getAttribute('data-pages-path') || '';
-                el.setAttribute('href', pagesRoot + rel);
-            });
-            document.querySelectorAll('[data-host-path]').forEach((el) => {
-                const path = el.getAttribute('data-host-path') || '/';
-                el.setAttribute('href', isStaticPagesHost ? (hostBase + path) : path);
-            });
-            const cfgBtn = document.getElementById('host-config-btn');
-            if (cfgBtn) cfgBtn.classList.toggle('hidden', !isStaticPagesHost);
-        }
-
         function setHostStatus(state, label) {
             const dot = document.getElementById('host-status-dot');
             const txt = document.getElementById('host-status-text');
@@ -426,61 +365,20 @@
         }
 
         function probeLiveHost() {
-            const hostBase = getConfiguredHostUrl();
-            let hostLabel = hostBase.replace(/^https?:\/\//i, '');
-            if (!isStaticPagesHost) {
-                setHostStatus('checking', `Checking live host (${window.location.host})...`);
-                fetch('/api/auth/me', { cache: 'no-store' })
-                    .then((res) => {
-                        if (res.status === 200 || res.status === 401) {
-                            setHostStatus('online', `Live Host Online · ${window.location.host}`);
-                        } else {
-                            setHostStatus('offline', `Host Offline (${window.location.host}) · Docs & Flow Map available`);
-                        }
-                    })
-                    .catch(() => {
-                        setHostStatus('offline', `Host Offline (${window.location.host}) · Docs & Flow Map available`);
-                    });
-                return;
-            }
-            setHostStatus('checking', `Checking live host (${hostLabel})...`);
-            let settled = false;
-            const img = new Image();
-            const timer = setTimeout(() => {
-                if (settled) return;
-                settled = true;
-                setHostStatus('offline', `Host Offline (${hostLabel}) · Browsing static GitHub Pages`);
-            }, 3500);
-            img.onload = () => {
-                if (settled) return;
-                settled = true;
-                clearTimeout(timer);
-                setHostStatus('online', `Host Online · ${hostLabel}`);
-            };
-            img.onerror = () => {
-                if (settled) return;
-                settled = true;
-                clearTimeout(timer);
-                setHostStatus('offline', `Host Offline (${hostLabel}) · Browsing static GitHub Pages`);
-            };
-            img.src = `${hostBase}/favicon.svg?probe=${Date.now()}`;
+            setHostStatus('checking', `Checking live host (${window.location.host})...`);
+            fetch('/api/auth/me', { cache: 'no-store' })
+                .then((res) => {
+                    if (res.status === 200 || res.status === 401) {
+                        setHostStatus('online', `Live Host Online · ${window.location.host}`);
+                    } else {
+                        setHostStatus('offline', `Host Offline (${window.location.host})`);
+                    }
+                })
+                .catch(() => {
+                    setHostStatus('offline', `Host Offline (${window.location.host})`);
+                });
         }
 
-        function configureHostUrl() {
-            const current = getConfiguredHostUrl();
-            const next = window.prompt('Enter your live CryoSpawn host URL (e.g. https://cryospawn.zibai.space):', current);
-            if (!next) return;
-            const cleaned = next.trim().replace(/\/+$/, '');
-            if (!/^https?:\/\//i.test(cleaned)) {
-                alert('Please enter a valid http:// or https:// URL.');
-                return;
-            }
-            try { localStorage.setItem('cryospawn_host_url', cleaned); } catch (_) {}
-            updatePortalLinks();
-            probeLiveHost();
-        }
-
-        updatePortalLinks();
         probeLiveHost();
 
         // Count-up & filling bar animations

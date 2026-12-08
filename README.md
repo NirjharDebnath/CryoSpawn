@@ -14,7 +14,7 @@ Nginx and Cloudflare Tunnel are optional ingress components. Nginx routes the da
 
 ## Quick start
 
-**Requirements:** Linux with KVM (`/dev/kvm`), a compatible Firecracker executable, C++17 compiler and SQLite development headers, networking/filesystem utilities, and Python 3. See [Setup](docs/SETUP.md) for the full list and configuration notes.
+**Requirements:** Linux with KVM (`/dev/kvm`), a compatible Firecracker executable, C++17 compiler and SQLite development headers, networking/filesystem utilities, and Python 3. See [Setup](pages/docs/SETUP.md) for the full list and configuration notes.
 
 ```bash
 # Create an isolated Python environment and install the app dependencies.
@@ -45,19 +45,19 @@ export CRYOSPAWN_SECRET_KEY="$(python3 -c 'import secrets; print(secrets.token_h
 
 Open `http://127.0.0.1:9091`, sign in as `hostadmin`, and start the daemon. Open `http://127.0.0.1:8080` for the tenant dashboard. A fresh tenant database creates `admin` / `admin123`; change that password or create another administrator before exposing the dashboard.
 
-See [Setup & operations](docs/SETUP.md) for first login, asset compatibility, test commands, and environment variables.
+See [Setup & operations](pages/docs/SETUP.md) for first login, asset compatibility, test commands, and environment variables.
 
 ## Documentation
 
-- [Quick system overview](docs/index.md)
-- [Architecture and design](docs/DESIGN.md)
-- [Setup and operations](docs/SETUP.md)
-- [HTTP and WebSocket API](docs/API.md)
-- [Browser SSH console](docs/CONSOLE.md)
-- [Host admin panel](docs/ADMIN.md)
-- [Cloudflare Tunnel and Nginx](docs/DNS.md)
-- [Known issues and operational limits](docs/KNOWN-ISSUES.md)
-- [Roadmap](docs/ROADMAP.md)
-- [Interactive architecture flow map](site/index.html)
+- [Quick system overview](pages/docs/index.md)
+- [Architecture and design](pages/docs/DESIGN.md)
+- [Setup and operations](pages/docs/SETUP.md)
+- [HTTP and WebSocket API](pages/docs/API.md)
+- [Browser SSH console](pages/docs/CONSOLE.md)
+- [Host admin panel](pages/docs/ADMIN.md)
+- [Cloudflare Tunnel and Nginx](pages/docs/DNS.md)
+- [Known issues and operational limits](pages/docs/KNOWN-ISSUES.md)
+- [Roadmap](pages/docs/ROADMAP.md)
+- [Interactive architecture flow map](pages/flow/index.html)
 
-The Pages workflow builds `docs/` with Zensical and publishes it alongside the static flow map in `site/`.
+The Pages workflow builds `pages/docs/` with Zensical and publishes it alongside `pages/index.html` and the static flow map in `pages/flow/`.

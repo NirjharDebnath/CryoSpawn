@@ -93,7 +93,7 @@ global.fetch = () => Promise.resolve({ ok: true, json: () => Promise.resolve([])
 global.setInterval = () => {};
 
 // Load app.js
-const appJsPath = path.join(__dirname, '../internal/ui/app.js');
+const appJsPath = path.join(__dirname, '../frontend/ui/app.js');
 const appJsCode = fs.readFileSync(appJsPath, 'utf8');
 
 // Evaluate app.js in this context

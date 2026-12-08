@@ -55,9 +55,9 @@ The daemon binds to `127.0.0.1` rather than a public interface. Each API request
 
 ### Tenant frontend and dashboard
 
-`frontend/app.py` serves the HTML under `internal/ui/`, stores password hashes and web sessions, owns user and project routes, enforces resource quotas before VM/volume creation, and proxies the daemon API. User-specific resources are scoped by the signed Flask session. The frontend removes identity headers sent by the browser and inserts its own `X-User-ID`, `X-Role`, and `X-Internal-Secret`.
+`frontend/app.py` serves the HTML under `frontend/ui/`, stores password hashes and web sessions, owns user and project routes, enforces resource quotas before VM/volume creation, and proxies the daemon API. User-specific resources are scoped by the signed Flask session. The frontend removes identity headers sent by the browser and inserts its own `X-User-ID`, `X-Role`, and `X-Internal-Secret`.
 
-The dashboard's JavaScript polls VM, link, and volume data every two seconds and the resource summary every five seconds. The web console uses a separate authenticated WebSocket route and a PTY-backed SSH connection; see [Web console](https://github.com/NirjharDebnath/CryoSpawn/blob/main/docs/CONSOLE.md).
+The dashboard's JavaScript polls VM, link, and volume data every two seconds and the resource summary every five seconds. The web console uses a separate authenticated WebSocket route and a PTY-backed SSH connection; see [Web console](https://github.com/NirjharDebnath/CryoSpawn/blob/main/pages/docs/CONSOLE.md).
 
 ### Host admin
 
@@ -140,14 +140,14 @@ sequenceDiagram
     else VM hostname with an 8-hex identifier
         N->>S: /tmp/cryo-<hex>_80.sock
         S->>G: Accepted stream
-        G->>V: Wake/start if needed; connect to guest port 80
-        V-->>Client: Response relayed back through Ghost Proxy and Nginx
+        G->>V: Wake/start if needed, connect to guest port :80 
+        V->>Client: Response relayed back through Ghost Proxy and Nginx
     end
 ```
 
 The current Nginx script sends `cryospawn.*`, `app.*`, and `admin.*` hostnames to the tenant frontend on port `8080`; it does **not** send them to the host admin panel on `9091`. Its VM server block accepts an optional `cryo-` prefix before an eight-character lowercase hex VM ID, followed by a domain. It also retains the legacy `vm<number>.cryo` form via a compatibility symlink. The Nginx script listens on port `80` only; Cloudflare can terminate browser TLS at its edge and forward tunnel traffic to this local HTTP listener.
 
-`nginx/server.sh` writes `/etc/nginx/conf.d/cryospawn.conf`, tests and reloads Nginx, and, when a systemd unit is present, disables Nginx's `PrivateTmp` so the service can see Ghost Proxy sockets in the host's `/tmp`. Review the generated config and host firewall before deployment. See [Cloudflare and Nginx ingress](https://github.com/NirjharDebnath/CryoSpawn/blob/main/docs/DNS.md).
+`nginx/server.sh` writes `/etc/nginx/conf.d/cryospawn.conf`, tests and reloads Nginx, and, when a systemd unit is present, disables Nginx's `PrivateTmp` so the service can see Ghost Proxy sockets in the host's `/tmp`. Review the generated config and host firewall before deployment. See [Cloudflare and Nginx ingress](https://github.com/NirjharDebnath/CryoSpawn/blob/main/pages/docs/DNS.md).
 
 ## Lifecycle and recovery
 
@@ -189,9 +189,9 @@ The scheduler checks about every 15 seconds. It supports five-field local-time c
 
 ## Source map and further reading
 
-- [Setup and asset requirements](https://github.com/NirjharDebnath/CryoSpawn/blob/main/docs/SETUP.md)
-- [HTTP and WebSocket API](https://github.com/NirjharDebnath/CryoSpawn/blob/main/docs/API.md)
-- [Tenant web console](https://github.com/NirjharDebnath/CryoSpawn/blob/main/docs/CONSOLE.md)
-- [Host administration](https://github.com/NirjharDebnath/CryoSpawn/blob/main/docs/ADMIN.md)
-- [Cloudflare Tunnel and Nginx](https://github.com/NirjharDebnath/CryoSpawn/blob/main/docs/DNS.md)
-- [Operational limits](https://github.com/NirjharDebnath/CryoSpawn/blob/main/docs/KNOWN-ISSUES.md)
+- [Setup and asset requirements](https://github.com/NirjharDebnath/CryoSpawn/blob/main/pages/docs/SETUP.md)
+- [HTTP and WebSocket API](https://github.com/NirjharDebnath/CryoSpawn/blob/main/pages/docs/API.md)
+- [Tenant web console](https://github.com/NirjharDebnath/CryoSpawn/blob/main/pages/docs/CONSOLE.md)
+- [Host administration](https://github.com/NirjharDebnath/CryoSpawn/blob/main/pages/docs/ADMIN.md)
+- [Cloudflare Tunnel and Nginx](https://github.com/NirjharDebnath/CryoSpawn/blob/main/pages/docs/DNS.md)
+- [Operational limits](https://github.com/NirjharDebnath/CryoSpawn/blob/main/pages/docs/KNOWN-ISSUES.md)

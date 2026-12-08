@@ -256,10 +256,10 @@ CS.SCENARIOS = [
     summary: "The dashboard keeps itself current by polling three read endpoints.",
     setup: RUN01,
     steps: [
-      { t: "app.js fetches /api/vms, /api/links and /api/volumes in parallel. Flask checks the session on each call and adds X-User-ID and X-Role.", ref: "internal/ui/app.js · fetchData()", p: ["e-dash-api"] },
+      { t: "app.js fetches /api/vms, /api/links and /api/volumes in parallel. Flask checks the session on each call and adds X-User-ID and X-Role.", ref: "frontend/ui/app.js · fetchData()", p: ["e-dash-api"] },
       { t: "/api/vms lists the VMs held in VMManager memory (an admin sees all, other users only their own).", ref: "orchestrator.hpp · list_vms()", p: ["e-api-mgr"] },
       { t: "/api/links and /api/volumes are read from SQLite.", ref: "database.hpp", p: [["e-api-mgr", "e-mgr-db", "-e-mgr-db"]] },
-      { t: "JSON comes back and the cards, links and volume list are redrawn.", ref: "internal/ui/app.js", p: ["-e-dash-api"] }
+      { t: "JSON comes back and the cards, links and volume list are redrawn.", ref: "frontend/ui/app.js", p: ["-e-dash-api"] }
     ]
   },
   {

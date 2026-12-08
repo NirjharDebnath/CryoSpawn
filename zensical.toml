@@ -3,7 +3,7 @@ site_name = "CryoSpawn Docs"
 site_description = "Architecture, setup, web console, God-Mode admin, and API documentation for CryoSpawn."
 site_url = "https://nirjhardebnath.github.io/CryoSpawn/docs/"
 repo_url = "https://github.com/NirjharDebnath/CryoSpawn"
-docs_dir = "docs"
+docs_dir = "pages/docs"
 site_dir = "_zensical_site"
 
 nav = [
