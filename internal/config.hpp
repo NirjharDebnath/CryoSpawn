@@ -38,15 +38,37 @@ namespace config {
     
     inline const std::string BASE_PATH = get_base_path();
 
+    inline std::string read_active_marker(const std::string& dir, const std::string& marker_name) {
+        std::ifstream f(dir + "/" + marker_name);
+        if (!f.is_open()) return "";
+        std::string name;
+        std::getline(f, name);
+        while (!name.empty() && (name.back() == '\r' || name.back() == '\n' || name.back() == ' ' || name.back() == '\t')) {
+            name.pop_back();
+        }
+        if (name.empty() || name.find('/') != std::string::npos || name.find('\\') != std::string::npos || name.find("..") != std::string::npos) {
+            return "";
+        }
+        std::string candidate = dir + "/" + name;
+        if (std::filesystem::is_regular_file(candidate)) {
+            return candidate;
+        }
+        return "";
+    }
+
     inline std::string get_kernel_path() {
         const char* env = std::getenv("CRYOSPAWN_KERNEL_PATH");
         if (env && std::strlen(env) > 0) return std::string(env);
+        std::string active = read_active_marker(BASE_PATH + "/vmlinux", ".active_kernel");
+        if (!active.empty()) return active;
         return BASE_PATH + "/vmlinux/ubuntu-vmlinux.bin";
     }
 
     inline std::string get_rootfs_path() {
         const char* env = std::getenv("CRYOSPAWN_ROOTFS_PATH");
         if (env && std::strlen(env) > 0) return std::string(env);
+        std::string active = read_active_marker(BASE_PATH + "/rootfs", ".active_rootfs");
+        if (!active.empty()) return active;
         return BASE_PATH + "/rootfs/ubuntu-rootfs.ext4";
     }
 
@@ -62,6 +84,14 @@ namespace config {
             try { return std::stoi(env); } catch (...) {}
         }
         return 9090;
+    }
+
+    inline std::string get_backend_host() {
+        const char* env = std::getenv("CRYOSPAWN_BACKEND_HOST");
+        if (env && std::strlen(env) > 0) {
+            return std::string(env);
+        }
+        return "127.0.0.1";
     }
 
     inline void apply_project_group_perms(const std::string& file_path, mode_t mode) {

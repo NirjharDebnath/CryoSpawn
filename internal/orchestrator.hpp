@@ -50,13 +50,8 @@ struct MicroVM {
     std::string project_name = "default";
     bool allow_interproject_routing = false;
     int idle_timeout_mins = 0;
-    int wake_every_mins = 0;
-    int active_window_mins = 0;
-    std::string sleep_at = "";
     int64_t next_wake_epoch = 0;
     int64_t next_sleep_epoch = 0;
-    int wake_lead_mins = 0;
-    bool align_to_clock = false;
     std::string wake_cron = "";
     std::string sleep_cron = "";
     bool prevent_hibernation = false;
@@ -395,13 +390,8 @@ public:
             vm.owner_id = r.owner_id;
             vm.allow_interproject_routing = r.allow_interproject_routing;
             vm.idle_timeout_mins = r.idle_timeout_mins;
-            vm.wake_every_mins = r.wake_every_mins;
-            vm.active_window_mins = r.active_window_mins;
-            vm.sleep_at = r.sleep_at;
             vm.next_wake_epoch = r.next_wake_epoch;
             vm.next_sleep_epoch = r.next_sleep_epoch;
-            vm.wake_lead_mins = r.wake_lead_mins;
-            vm.align_to_clock = r.align_to_clock;
             vm.wake_cron = r.wake_cron;
             vm.sleep_cron = r.sleep_cron;
             vm.prevent_hibernation = r.prevent_hibernation;

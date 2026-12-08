@@ -110,11 +110,6 @@ def init_db():
                     created_at TEXT DEFAULT CURRENT_TIMESTAMP,
                     UNIQUE(owner_id, name)
                  )''')
-    # Auto-create super admin if no users exist
-    c.execute("SELECT COUNT(*) FROM users")
-    if c.fetchone()[0] == 0:
-        c.execute("INSERT INTO users (username, password_hash, role) VALUES (?, ?, ?)",
-                  ('admin', generate_password_hash('admin123'), 'admin'))
     conn.commit()
     conn.close()
 
@@ -704,7 +699,8 @@ def proxy_api(path):
         return jsonify({"error": "C++ backend unavailable", "details": str(e)}), 502
 
 if __name__ == '__main__':
+    host = os.environ.get('CRYOSPAWN_FRONTEND_HOST', '0.0.0.0').strip() or '0.0.0.0'
     port = int(os.environ.get('CRYOSPAWN_FRONTEND_PORT', 8080))
-    print(f"[*] CryoSpawn Flask Dashboard running on http://0.0.0.0:{port}")
+    print(f"[*] CryoSpawn Flask Dashboard running on http://{host}:{port}")
     print(f"[*] Proxying API calls to C++ Daemon at {BACKEND_URL}")
-    app.run(host='0.0.0.0', port=port, threaded=True)
+    app.run(host=host, port=port, threaded=True)

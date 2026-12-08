@@ -146,6 +146,58 @@ def is_daemon_http_alive() -> bool:
         return False
 
 
+def _systemd_unit_exists(unit_name: str) -> bool:
+    return (
+        os.path.exists(f"/etc/systemd/system/{unit_name}.service")
+        or os.path.exists(f"/lib/systemd/system/{unit_name}.service")
+    )
+
+
+def _systemctl(action: str, unit_name: str) -> tuple[bool, str]:
+    try:
+        res = subprocess.run(
+            ["systemctl", action, unit_name],
+            capture_output=True,
+            text=True,
+            timeout=20,
+        )
+        out = (res.stderr or res.stdout or "").strip()
+        return res.returncode == 0, out
+    except Exception as exc:
+        return False, str(exc)
+
+
+def _get_frontend_port() -> int:
+    try:
+        return int(os.environ.get("CRYOSPAWN_FRONTEND_PORT", "8080"))
+    except ValueError:
+        return 8080
+
+
+def _is_frontend_port_open() -> bool:
+    try:
+        with socket.create_connection(("127.0.0.1", _get_frontend_port()), timeout=0.3):
+            return True
+    except OSError:
+        return False
+
+
+def _find_frontend_pids() -> list:
+    pids = []
+    try:
+        out = subprocess.check_output(["pgrep", "-f", "frontend/app\\.py"], text=True).strip()
+        for line in out.splitlines():
+            try:
+                p = int(line.strip())
+                if p != os.getpid() and _is_pid_alive_non_zombie(p):
+                    pids.append(p)
+            except ValueError:
+                pass
+    except (subprocess.CalledProcessError, ValueError, FileNotFoundError):
+        pass
+    return pids
+
+
 @daemon_bp.route("/api/admin/daemon/status", methods=["GET"])
 @admin_required
 def daemon_status():
@@ -172,6 +224,16 @@ def daemon_start():
     existing_pid = find_daemon_pid()
     if existing_pid or is_daemon_http_alive():
         return jsonify({"status": "already_running", "pid": existing_pid}), 200
+    if os.geteuid() == 0 and _systemd_unit_exists("cryospawn-daemon"):
+        ok, err = _systemctl("start", "cryospawn-daemon")
+        if not ok:
+            return jsonify({"error": err or "Failed to start cryospawn-daemon.service"}), 500
+        for _ in range(20):
+            if is_daemon_http_alive():
+                fix_db_perms(get_db_path())
+                return jsonify({"status": "started", "pid": find_daemon_pid(), "systemd": True}), 200
+            time.sleep(0.15)
+        return jsonify({"status": "starting", "pid": find_daemon_pid(), "systemd": True}), 200
     daemon_bin = get_daemon_bin()
     if not os.path.isfile(daemon_bin):
         return jsonify({"error": f"Daemon binary not found at {daemon_bin}"}), 404
@@ -246,6 +308,11 @@ def daemon_start():
 @daemon_bp.route("/api/admin/daemon/stop", methods=["POST"])
 @admin_required
 def daemon_stop():
+    if os.geteuid() == 0 and _systemd_unit_exists("cryospawn-daemon"):
+        ok, err = _systemctl("stop", "cryospawn-daemon")
+        if not ok:
+            return jsonify({"error": err or "Failed to stop cryospawn-daemon.service"}), 500
+        return jsonify({"status": "stopped", "systemd": True})
     pids = _find_all_daemon_pids()
     if not pids and not _is_backend_port_open():
         return jsonify({"status": "not_running"}), 200
@@ -286,9 +353,149 @@ def daemon_stop():
 @daemon_bp.route("/api/admin/daemon/restart", methods=["POST"])
 @admin_required
 def daemon_restart():
+    if os.geteuid() == 0 and _systemd_unit_exists("cryospawn-daemon"):
+        ok, err = _systemctl("restart", "cryospawn-daemon")
+        if not ok:
+            return jsonify({"error": err or "Failed to restart cryospawn-daemon.service"}), 500
+        for _ in range(20):
+            if is_daemon_http_alive():
+                fix_db_perms(get_db_path())
+                return jsonify({"status": "restarted", "pid": find_daemon_pid(), "systemd": True}), 200
+            time.sleep(0.15)
+        return jsonify({"status": "restarting", "pid": find_daemon_pid(), "systemd": True}), 200
     daemon_stop()
     time.sleep(0.25)
     return daemon_start()
+
+
+@daemon_bp.route("/api/admin/frontend/status", methods=["GET"])
+@admin_required
+def frontend_status():
+    use_systemd = _systemd_unit_exists("cryospawn-frontend")
+    systemd_active = False
+    if use_systemd:
+        ok, _ = _systemctl("is-active", "cryospawn-frontend")
+        systemd_active = ok
+    pids = _find_frontend_pids()
+    port_open = _is_frontend_port_open()
+    return jsonify({
+        "running": bool(systemd_active or pids or port_open),
+        "pid": pids[0] if pids else None,
+        "port": _get_frontend_port(),
+        "port_open": port_open,
+        "systemd": use_systemd,
+        "systemd_active": systemd_active,
+    })
+
+
+@daemon_bp.route("/api/admin/frontend/start", methods=["POST"])
+@admin_required
+def frontend_start():
+    if os.geteuid() == 0 and _systemd_unit_exists("cryospawn-frontend"):
+        ok, err = _systemctl("start", "cryospawn-frontend")
+        if not ok:
+            return jsonify({"error": err or "Failed to start cryospawn-frontend.service"}), 500
+        for _ in range(20):
+            if _is_frontend_port_open():
+                pids = _find_frontend_pids()
+                return jsonify({"status": "started", "pid": pids[0] if pids else None, "systemd": True}), 200
+            time.sleep(0.15)
+        return jsonify({"status": "starting", "systemd": True}), 200
+
+    pids = _find_frontend_pids()
+    if pids or _is_frontend_port_open():
+        return jsonify({"status": "already_running", "pid": pids[0] if pids else None}), 200
+
+    venv_py = os.path.join(ROOT_DIR, ".venv", "bin", "python")
+    py_bin = venv_py if os.path.isfile(venv_py) else shutil.which("python3") or "python3"
+    app_path = os.path.join(ROOT_DIR, "frontend", "app.py")
+    if not os.path.isfile(app_path):
+        return jsonify({"error": f"Frontend entrypoint not found at {app_path}"}), 404
+
+    os.makedirs(LOG_DIR, exist_ok=True)
+    log_path = os.path.join(LOG_DIR, "frontend.log")
+    log_file = open(log_path, "ab")
+
+    # Drop privileges to repo owner when running as root without systemd
+    preexec = None
+    if os.geteuid() == 0:
+        try:
+            st = os.stat(ROOT_DIR)
+            if st.st_uid != 0:
+                uid, gid = st.st_uid, st.st_gid
+                def _drop():
+                    os.setgid(gid)
+                    os.setuid(uid)
+                preexec = _drop
+        except OSError:
+            pass
+
+    proc = subprocess.Popen(
+        [py_bin, app_path],
+        cwd=ROOT_DIR,
+        env=os.environ.copy(),
+        stdout=log_file,
+        stderr=subprocess.STDOUT,
+        stdin=subprocess.DEVNULL,
+        start_new_session=True,
+        preexec_fn=preexec,
+    )
+    log_file.close()
+    for _ in range(20):
+        if proc.poll() is not None:
+            return jsonify({"error": f"Frontend exited with code {proc.returncode}. Check logs/frontend.log."}), 500
+        if _is_frontend_port_open():
+            return jsonify({"status": "started", "pid": proc.pid}), 200
+        time.sleep(0.15)
+    return jsonify({"status": "starting", "pid": proc.pid}), 200
+
+
+@daemon_bp.route("/api/admin/frontend/stop", methods=["POST"])
+@admin_required
+def frontend_stop():
+    if os.geteuid() == 0 and _systemd_unit_exists("cryospawn-frontend"):
+        ok, err = _systemctl("stop", "cryospawn-frontend")
+        if not ok:
+            return jsonify({"error": err or "Failed to stop cryospawn-frontend.service"}), 500
+        return jsonify({"status": "stopped", "systemd": True})
+
+    pids = _find_frontend_pids()
+    if not pids and not _is_frontend_port_open():
+        return jsonify({"status": "not_running"}), 200
+    for pid in pids:
+        try:
+            os.kill(pid, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
+    for _ in range(25):
+        if not any(_is_pid_alive_non_zombie(p) for p in pids) and not _is_frontend_port_open():
+            break
+        time.sleep(0.1)
+    for pid in pids:
+        if _is_pid_alive_non_zombie(pid):
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+    return jsonify({"status": "stopped", "pid": pids[0] if pids else None})
+
+
+@daemon_bp.route("/api/admin/frontend/restart", methods=["POST"])
+@admin_required
+def frontend_restart():
+    if os.geteuid() == 0 and _systemd_unit_exists("cryospawn-frontend"):
+        ok, err = _systemctl("restart", "cryospawn-frontend")
+        if not ok:
+            return jsonify({"error": err or "Failed to restart cryospawn-frontend.service"}), 500
+        for _ in range(20):
+            if _is_frontend_port_open():
+                pids = _find_frontend_pids()
+                return jsonify({"status": "restarted", "pid": pids[0] if pids else None, "systemd": True}), 200
+            time.sleep(0.15)
+        return jsonify({"status": "restarting", "systemd": True}), 200
+    frontend_stop()
+    time.sleep(0.25)
+    return frontend_start()
 
 
 @daemon_bp.route("/api/admin/daemon/logs", methods=["GET"])

@@ -124,11 +124,12 @@ def admin_static(filename):
 
 
 if __name__ == "__main__":
+    host = os.environ.get("CRYOSPAWN_ADMIN_HOST", "0.0.0.0").strip() or "0.0.0.0"
     port = int(os.environ.get("CRYOSPAWN_ADMIN_PORT", "9091"))
     pw = get_fallback_password()
-    print(f"[*] CryoSpawn God-Mode Admin Panel running on http://0.0.0.0:{port}")
+    print(f"[*] CryoSpawn God-Mode Admin Panel running on http://{host}:{port}")
     print(f"[*] Admin User: {os.environ.get('CRYOSPAWN_ADMIN_USER', 'hostadmin')}")
     if not os.environ.get("CRYOSPAWN_ADMIN_PASSWORD"):
         print(f"[*] Generated One-Time Admin Password: {pw}")
     print(f"[*] Running as UID {os.geteuid()} ({'ROOT - full daemon & rootfs control' if os.geteuid() == 0 else 'NON-ROOT - start with sudo for full control'})")
-    app.run(host="0.0.0.0", port=port, threaded=True)
+    app.run(host=host, port=port, threaded=True)

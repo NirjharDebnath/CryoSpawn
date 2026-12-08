@@ -197,7 +197,7 @@
                         <span>WARM SNAPSHOT WAKE</span>
                         <span>POST /wake</span>
                     </div>
-                    <div class="text-3xl font-extrabold"><span class="count-up" data-target="6.65" data-decimals="2">0</span> <span class="text-base font-semibold muted-copy">ms</span></div>
+                    <div class="text-3xl font-extrabold"><span class="count-up" data-target="6.53" data-decimals="2">0</span> <span class="text-base font-semibold muted-copy">ms</span></div>
                     <div class="fill-bar-track h-2 rounded-full overflow-hidden"><div class="fill-bar h-full rounded-full bg-emerald-500" data-width="96%"></div></div>
                     <p class="text-xs muted-copy">Sub-10 ms Firecracker memory snapshot restore with 2 ms API socket polling.</p>
                 </div>
@@ -207,7 +207,7 @@
                         <span>GHOST PROXY AUTO-WAKE</span>
                         <span>Hibernated &rarr; SSH</span>
                     </div>
-                    <div class="text-3xl font-extrabold"><span class="count-up" data-target="162.96" data-decimals="2">0</span> <span class="text-base font-semibold muted-copy">ms</span></div>
+                    <div class="text-3xl font-extrabold"><span class="count-up" data-target="185.73" data-decimals="2">0</span> <span class="text-base font-semibold muted-copy">ms</span></div>
                     <div class="fill-bar-track h-2 rounded-full overflow-hidden"><div class="fill-bar h-full rounded-full bg-sky-500" data-width="90%"></div></div>
                     <p class="text-xs muted-copy">End-to-end wake from 0 MB RAM to an authenticated SSH command.</p>
                 </div>
@@ -215,19 +215,19 @@
                 <div class="glass-card rounded-2xl p-5 space-y-3">
                     <div class="flex items-center justify-between text-xs font-semibold muted-copy">
                         <span>GHOST PROXY THROUGHPUT</span>
-                        <span>0.58 ms p50</span>
+                        <span>0.54 ms p50</span>
                     </div>
-                    <div class="text-3xl font-extrabold"><span class="count-up" data-target="1272.9" data-decimals="1">0</span> <span class="text-base font-semibold muted-copy">req/s</span></div>
-                    <div class="fill-bar-track h-2 rounded-full overflow-hidden"><div class="fill-bar h-full rounded-full bg-indigo-500" data-width="88%"></div></div>
-                    <p class="text-xs muted-copy">Single-thread <code class="font-mono">poll()</code> bidirectional UDS/TCP relay with 2,048 max connections.</p>
+                    <div class="text-3xl font-extrabold"><span class="count-up" data-target="1739.1" data-decimals="1">0</span> <span class="text-base font-semibold muted-copy">req/s</span></div>
+                    <div class="fill-bar-track h-2 rounded-full overflow-hidden"><div class="fill-bar h-full rounded-full bg-indigo-500" data-width="92%"></div></div>
+                    <p class="text-xs muted-copy"><code class="font-mono">epoll</code> + <code class="font-mono">EPOLLEXCLUSIVE</code> worker pool with single-flight wake &amp; 2,048 max connections.</p>
                 </div>
 
                 <div class="glass-card rounded-2xl p-5 space-y-3">
                     <div class="flex items-center justify-between text-xs font-semibold muted-copy">
                         <span>COLD BOOT (INSTANCE START)</span>
-                        <span>1,859 ms SSH</span>
+                        <span>1,893 ms SSH</span>
                     </div>
-                    <div class="text-3xl font-extrabold"><span class="count-up" data-target="693.32" data-decimals="2">0</span> <span class="text-base font-semibold muted-copy">ms</span></div>
+                    <div class="text-3xl font-extrabold"><span class="count-up" data-target="703.49" data-decimals="2">0</span> <span class="text-base font-semibold muted-copy">ms</span></div>
                     <div class="fill-bar-track h-2 rounded-full overflow-hidden"><div class="fill-bar h-full rounded-full bg-cyan-500" data-width="80%"></div></div>
                     <p class="text-xs muted-copy">Full Ubuntu 24.04 kernel boot with quiet serial args and kernel copy_file_range.</p>
                 </div>
@@ -237,7 +237,7 @@
                         <span>INTER-VM L3 PING RTT</span>
                         <span>/30 TAP Bridge</span>
                     </div>
-                    <div class="text-3xl font-extrabold"><span class="count-up" data-target="0.526" data-decimals="3">0</span> <span class="text-base font-semibold muted-copy">ms</span></div>
+                    <div class="text-3xl font-extrabold"><span class="count-up" data-target="0.431" data-decimals="3">0</span> <span class="text-base font-semibold muted-copy">ms</span></div>
                     <div class="fill-bar-track h-2 rounded-full overflow-hidden"><div class="fill-bar h-full rounded-full bg-teal-500" data-width="94%"></div></div>
                     <p class="text-xs muted-copy">Sub-millisecond VM-to-VM routing with AF_PACKET wake-on-packet for sleeping peers.</p>
                 </div>
@@ -249,7 +249,7 @@
                     </div>
                     <div class="text-3xl font-extrabold"><span class="count-up" data-target="100" data-decimals="0">0</span><span class="text-base font-semibold muted-copy">% freed</span></div>
                     <div class="fill-bar-track h-2 rounded-full overflow-hidden"><div class="fill-bar h-full rounded-full bg-amber-500" data-width="100%"></div></div>
-                    <p class="text-xs muted-copy">Memory snapshots flush to disk in ~1.01 s; 0 bytes of host RAM consumed while asleep.</p>
+                    <p class="text-xs muted-copy">Memory snapshots flush to disk in ~0.73 s; 0 bytes of host RAM consumed while asleep.</p>
                 </div>
             </div>
         </section>

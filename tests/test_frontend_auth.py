@@ -22,22 +22,23 @@ class FrontendAuthTestCase(unittest.TestCase):
             if os.path.exists(f):
                 os.remove(f)
 
-    def test_01_default_admin_created(self):
+    def test_01_no_default_admin_seeded(self):
         conn = sqlite3.connect(test_db)
         c = conn.cursor()
-        c.execute("SELECT username, role FROM users WHERE username='admin'")
-        row = c.fetchone()
+        c.execute("SELECT COUNT(*) FROM users")
+        count = c.fetchone()[0]
         conn.close()
-        self.assertIsNotNone(row)
-        self.assertEqual(row[1], 'admin')
+        self.assertEqual(count, 0)
 
-    def test_02_login_admin(self):
-        res = self.client.post('/api/auth/login', json={'username': 'admin', 'password': 'admin123'})
+    def test_02_register_and_login_user(self):
+        reg = self.client.post('/api/auth/register', json={'username': 'testuser', 'password': 'testpassword123'})
+        self.assertEqual(reg.status_code, 201)
+        res = self.client.post('/api/auth/login', json={'username': 'testuser', 'password': 'testpassword123'})
         self.assertEqual(res.status_code, 200)
-        self.assertEqual(res.json.get('role'), 'admin')
+        self.assertEqual(res.json.get('role'), 'user')
 
     def test_03_login_wrong_password(self):
-        res = self.client.post('/api/auth/login', json={'username': 'admin', 'password': 'wrongpassword'})
+        res = self.client.post('/api/auth/login', json={'username': 'testuser', 'password': 'wrongpassword'})
         self.assertEqual(res.status_code, 401)
 
     def test_04_register_new_user(self):

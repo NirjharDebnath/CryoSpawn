@@ -67,13 +67,8 @@ public:
                 allow_interproject_routing INTEGER DEFAULT 0,
                 mac TEXT,
                 idle_timeout_mins INTEGER DEFAULT 0,
-                wake_every_mins INTEGER DEFAULT 0,
-                active_window_mins INTEGER DEFAULT 0,
-                sleep_at TEXT DEFAULT '',
                 next_wake_epoch INTEGER DEFAULT 0,
                 next_sleep_epoch INTEGER DEFAULT 0,
-                wake_lead_mins INTEGER DEFAULT 0,
-                align_to_clock INTEGER DEFAULT 0,
                 wake_cron TEXT DEFAULT '',
                 sleep_cron TEXT DEFAULT '',
                 prevent_hibernation INTEGER DEFAULT 0
@@ -122,13 +117,8 @@ public:
         try { execute_query("ALTER TABLE vms ADD COLUMN allow_interproject_routing INTEGER DEFAULT 0;"); } catch(...) {}
         try { execute_query("ALTER TABLE vms ADD COLUMN mac TEXT;"); } catch(...) {}
         try { execute_query("ALTER TABLE vms ADD COLUMN idle_timeout_mins INTEGER DEFAULT 0;"); } catch(...) {}
-        try { execute_query("ALTER TABLE vms ADD COLUMN wake_every_mins INTEGER DEFAULT 0;"); } catch(...) {}
-        try { execute_query("ALTER TABLE vms ADD COLUMN active_window_mins INTEGER DEFAULT 0;"); } catch(...) {}
-        try { execute_query("ALTER TABLE vms ADD COLUMN sleep_at TEXT DEFAULT '';"); } catch(...) {}
         try { execute_query("ALTER TABLE vms ADD COLUMN next_wake_epoch INTEGER DEFAULT 0;"); } catch(...) {}
         try { execute_query("ALTER TABLE vms ADD COLUMN next_sleep_epoch INTEGER DEFAULT 0;"); } catch(...) {}
-        try { execute_query("ALTER TABLE vms ADD COLUMN wake_lead_mins INTEGER DEFAULT 0;"); } catch(...) {}
-        try { execute_query("ALTER TABLE vms ADD COLUMN align_to_clock INTEGER DEFAULT 0;"); } catch(...) {}
         try { execute_query("ALTER TABLE vms ADD COLUMN wake_cron TEXT DEFAULT '';"); } catch(...) {}
         try { execute_query("ALTER TABLE vms ADD COLUMN sleep_cron TEXT DEFAULT '';"); } catch(...) {}
         try { execute_query("ALTER TABLE vms ADD COLUMN prevent_hibernation INTEGER DEFAULT 0;"); } catch(...) {}
@@ -147,13 +137,8 @@ public:
         bool allow_interproject_routing = false;
         std::string mac = "";
         int idle_timeout_mins = 0;
-        int wake_every_mins = 0;
-        int active_window_mins = 0;
-        std::string sleep_at = "";
         int64_t next_wake_epoch = 0;
         int64_t next_sleep_epoch = 0;
-        int wake_lead_mins = 0;
-        bool align_to_clock = false;
         std::string wake_cron = "";
         std::string sleep_cron = "";
         bool prevent_hibernation = false;
@@ -165,8 +150,8 @@ public:
         std::lock_guard<std::recursive_mutex> lock(db_mtx);
         std::vector<DBRow> rows;
         const char* sql = is_admin
-            ? "SELECT slot_id, pid, status, vcpus, mem_mib, guest_ip, host_ip, tap_name, ssh_exposed, host_port, project_name, http_exposed, https_exposed, rootfs_gb, uuid, name, owner_id, allow_interproject_routing, mac, idle_timeout_mins, wake_every_mins, active_window_mins, sleep_at, next_wake_epoch, next_sleep_epoch, wake_lead_mins, align_to_clock, wake_cron, sleep_cron, prevent_hibernation FROM vms;"
-            : "SELECT slot_id, pid, status, vcpus, mem_mib, guest_ip, host_ip, tap_name, ssh_exposed, host_port, project_name, http_exposed, https_exposed, rootfs_gb, uuid, name, owner_id, allow_interproject_routing, mac, idle_timeout_mins, wake_every_mins, active_window_mins, sleep_at, next_wake_epoch, next_sleep_epoch, wake_lead_mins, align_to_clock, wake_cron, sleep_cron, prevent_hibernation FROM vms WHERE owner_id = ?;";
+            ? "SELECT slot_id, pid, status, vcpus, mem_mib, guest_ip, host_ip, tap_name, ssh_exposed, host_port, project_name, http_exposed, https_exposed, rootfs_gb, uuid, name, owner_id, allow_interproject_routing, mac, idle_timeout_mins, next_wake_epoch, next_sleep_epoch, wake_cron, sleep_cron, prevent_hibernation FROM vms;"
+            : "SELECT slot_id, pid, status, vcpus, mem_mib, guest_ip, host_ip, tap_name, ssh_exposed, host_port, project_name, http_exposed, https_exposed, rootfs_gb, uuid, name, owner_id, allow_interproject_routing, mac, idle_timeout_mins, next_wake_epoch, next_sleep_epoch, wake_cron, sleep_cron, prevent_hibernation FROM vms WHERE owner_id = ?;";
         sqlite3_stmt* stmt;
         
         if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) == SQLITE_OK) {
@@ -195,16 +180,11 @@ public:
                 r.allow_interproject_routing = sqlite3_column_count(stmt) > 17 ? (sqlite3_column_int(stmt, 17) != 0) : false;
                 r.mac = sqlite3_column_count(stmt) > 18 ? col_text(stmt, 18) : "";
                 r.idle_timeout_mins = sqlite3_column_count(stmt) > 19 ? sqlite3_column_int(stmt, 19) : 0;
-                r.wake_every_mins = sqlite3_column_count(stmt) > 20 ? sqlite3_column_int(stmt, 20) : 0;
-                r.active_window_mins = sqlite3_column_count(stmt) > 21 ? sqlite3_column_int(stmt, 21) : 0;
-                r.sleep_at = sqlite3_column_count(stmt) > 22 ? col_text(stmt, 22) : "";
-                r.next_wake_epoch = sqlite3_column_count(stmt) > 23 ? sqlite3_column_int64(stmt, 23) : 0;
-                r.next_sleep_epoch = sqlite3_column_count(stmt) > 24 ? sqlite3_column_int64(stmt, 24) : 0;
-                r.wake_lead_mins = sqlite3_column_count(stmt) > 25 ? sqlite3_column_int(stmt, 25) : 0;
-                r.align_to_clock = sqlite3_column_count(stmt) > 26 ? (sqlite3_column_int(stmt, 26) != 0) : false;
-                r.wake_cron = sqlite3_column_count(stmt) > 27 ? col_text(stmt, 27) : "";
-                r.sleep_cron = sqlite3_column_count(stmt) > 28 ? col_text(stmt, 28) : "";
-                r.prevent_hibernation = sqlite3_column_count(stmt) > 29 ? (sqlite3_column_int(stmt, 29) != 0) : false;
+                r.next_wake_epoch = sqlite3_column_count(stmt) > 20 ? sqlite3_column_int64(stmt, 20) : 0;
+                r.next_sleep_epoch = sqlite3_column_count(stmt) > 21 ? sqlite3_column_int64(stmt, 21) : 0;
+                r.wake_cron = sqlite3_column_count(stmt) > 22 ? col_text(stmt, 22) : "";
+                r.sleep_cron = sqlite3_column_count(stmt) > 23 ? col_text(stmt, 23) : "";
+                r.prevent_hibernation = sqlite3_column_count(stmt) > 24 ? (sqlite3_column_int(stmt, 24) != 0) : false;
                 std::string hex = (r.uuid.length() > 3 && r.uuid.substr(0, 3) == "vm-") ? r.uuid.substr(3) : r.uuid;
                 r.socket_path = "/tmp/cryo-" + hex + ".socket";
                 rows.push_back(r);

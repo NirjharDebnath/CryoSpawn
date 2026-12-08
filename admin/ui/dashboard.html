@@ -79,6 +79,24 @@
                 </div>
             </section>
 
+            <!-- Tenant Frontend Control Card -->
+            <section class="bg-white rounded-2xl border border-sky-200 p-6 shadow-sm">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                        <div class="flex items-center gap-2.5">
+                            <h2 class="text-base font-bold text-[#0c2238]">Tenant Web Frontend (<span id="frontend-port-label">:8080</span>)</h2>
+                            <span id="frontend-pill" class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200">Checking...</span>
+                        </div>
+                        <p id="frontend-meta" class="text-xs font-mono text-[#486581] mt-1">PID: -</p>
+                    </div>
+                    <div class="flex flex-wrap gap-2" id="frontend-action-btns">
+                        <button onclick="frontendAction('start')" class="text-xs font-semibold px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white transition-colors">Start</button>
+                        <button onclick="frontendAction('restart')" class="text-xs font-semibold px-3.5 py-2 rounded-lg bg-[#0b4f7c] hover:bg-[#093e63] text-white transition-colors">Restart</button>
+                        <button onclick="frontendAction('stop')" class="text-xs font-semibold px-3.5 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white transition-colors">Stop</button>
+                    </div>
+                </div>
+            </section>
+
             <!-- Resource Quotas & Limits -->
             <section class="bg-white rounded-2xl border border-sky-200 p-6 shadow-sm space-y-4">
                 <div class="flex flex-wrap items-center justify-between gap-2">
@@ -113,6 +131,24 @@
                 </form>
                 <div id="quota-msg" class="hidden text-xs font-semibold"></div>
             </section>
+
+            <!-- Tenant Frontend Control Card -->
+            <section class="bg-white rounded-2xl border border-sky-200 p-6 shadow-sm">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                        <div class="flex items-center gap-2.5">
+                            <h2 class="text-base font-bold text-[#0c2238]">Tenant Web Frontend (<span id="frontend-port-label">:8080</span>)</h2>
+                            <span id="frontend-pill" class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200">Checking...</span>
+                        </div>
+                        <p id="frontend-meta" class="text-xs font-mono text-[#486581] mt-1">PID: -</p>
+                    </div>
+                    <div class="flex flex-wrap gap-2" id="frontend-action-btns">
+                        <button onclick="frontendAction('start')" class="text-xs font-semibold px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white transition-colors">Start</button>
+                        <button onclick="frontendAction('restart')" class="text-xs font-semibold px-3.5 py-2 rounded-lg bg-[#0b4f7c] hover:bg-[#093e63] text-white transition-colors">Restart</button>
+                        <button onclick="frontendAction('stop')" class="text-xs font-semibold px-3.5 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white transition-colors">Stop</button>
+                    </div>
+                </div>
+            </section>
         </main>
     </div>
 
@@ -122,8 +158,9 @@
 
         async function refreshOverview() {
             try {
-                const [dRes, tRes] = await Promise.all([
+                const [dRes, fRes, tRes] = await Promise.all([
                     api('/api/admin/daemon/status'),
+                    api('/api/admin/frontend/status'),
                     api('/api/admin/telemetry')
                 ]);
                 const d = await dRes.json();
@@ -134,6 +171,16 @@
                     : 'text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200';
                 document.getElementById('daemon-meta').textContent =
                     `PID: ${d.pid ?? 'none'} • HTTP: ${d.http_alive ? 'up' : 'down'} • RootFS: ${d.active_rootfs_name} • Kernel: ${d.active_kernel_name || '-'}`;
+
+                const fe = await fRes.json();
+                const fePill = document.getElementById('frontend-pill');
+                fePill.textContent = fe.running ? 'ONLINE' : 'OFFLINE';
+                fePill.className = fe.running
+                    ? 'text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200'
+                    : 'text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200';
+                document.getElementById('frontend-port-label').textContent = `:${fe.port || 8080}`;
+                document.getElementById('frontend-meta').textContent =
+                    `PID: ${fe.pid ?? 'none'} • Port: ${fe.port_open ? 'listening' : 'closed'} • Mode: ${fe.systemd ? 'systemd (non-root)' : 'process'}`;
 
                 const t = await tRes.json();
                 document.getElementById('t-load').textContent = t.load_avg.join(' / ');
@@ -184,6 +231,27 @@
                 }
                 await refreshOverview();
                 await loadDaemonLogs();
+            } finally {
+                btns.forEach(b => { b.disabled = false; b.classList.remove('opacity-60'); });
+            }
+        }
+
+        async function frontendAction(act) {
+            const wrap = document.getElementById('frontend-action-btns');
+            const btns = wrap ? wrap.querySelectorAll('button') : [];
+            btns.forEach(b => { b.disabled = true; b.classList.add('opacity-60'); });
+            try {
+                const r = await api(`/api/admin/frontend/${act}`, { method: 'POST' });
+                const d = await r.json().catch(() => ({}));
+                if (!r.ok) {
+                    showAdminToast(d.error || `Frontend ${act} failed`, 'error', 6000);
+                } else {
+                    const msg = d.status === 'already_running'
+                        ? `Frontend is already running (PID ${d.pid ?? '-'}).`
+                        : `Frontend ${d.status || act}.`;
+                    showAdminToast(msg, 'success');
+                }
+                await refreshOverview();
             } finally {
                 btns.forEach(b => { b.disabled = false; b.classList.remove('opacity-60'); });
             }

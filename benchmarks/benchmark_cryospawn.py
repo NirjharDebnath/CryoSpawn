@@ -250,9 +250,8 @@ def main():
         uds_22 = f"/tmp/cryo-{hx1}_22.sock"
         uds_80 = f"/tmp/cryo-{hx1}_80.sock"
 
-        # Start lightweight HTTP server inside VM on port 80
-        ssh_exec(uds_22, key_path, "nohup python3 -m http.server 80 >/dev/null 2>&1 &", timeout=10)
-        time.sleep(0.5)
+        # Start lightweight HTTP server inside VM on port 80 and wait until it is listening
+        ssh_exec(uds_22, key_path, "setsid python3 -m http.server 80 </dev/null >/dev/null 2>&1 & for i in $(seq 1 30); do ss -tln | grep -q ':80 ' && break; sleep 0.2; done", timeout=15)
 
         for conc in (1, 10, 50, 100, 250):
             latencies = []

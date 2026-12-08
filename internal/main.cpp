@@ -21,12 +21,14 @@ int main(int argc, char* argv[]) {
 
     std::string KERNEL_PATH = config::get_kernel_path();
     std::string ROOTFS_PATH = config::get_rootfs_path();
+    std::string BACKEND_HOST = config::get_backend_host();
     int BACKEND_PORT = config::get_backend_port();
 
     for (int i = 1; i < argc; ++i) {
         std::string arg = argv[i];
         if (arg == "--kernel" && i + 1 < argc) KERNEL_PATH = argv[++i];
         else if (arg == "--rootfs" && i + 1 < argc) ROOTFS_PATH = argv[++i];
+        else if (arg == "--host" && i + 1 < argc) BACKEND_HOST = argv[++i];
         else if (arg == "--port" && i + 1 < argc) {
             try { BACKEND_PORT = std::stoi(argv[++i]); } catch (...) {}
         }
@@ -37,7 +39,7 @@ int main(int argc, char* argv[]) {
               << "    RootFS:  " << ROOTFS_PATH << "\n"
               << "    BaseDir: " << config::BASE_PATH << "\n"
               << "    DB Path: " << config::get_db_path() << "\n"
-              << "    Port:    " << BACKEND_PORT << "\n";
+              << "    Listen:  " << BACKEND_HOST << ":" << BACKEND_PORT << "\n";
 
     VMManager manager;
     httplib::Server svr;
@@ -46,7 +48,7 @@ int main(int argc, char* argv[]) {
 
     register_routes(svr, manager, KERNEL_PATH, ROOTFS_PATH);
 
-    std::cout << "[*] CryoSpawn Daemon (C++) pure REST API running on 127.0.0.1:" << BACKEND_PORT << "\n";
-    svr.listen("127.0.0.1", BACKEND_PORT);
+    std::cout << "[*] CryoSpawn Daemon (C++) pure REST API running on " << BACKEND_HOST << ":" << BACKEND_PORT << "\n";
+    svr.listen(BACKEND_HOST, BACKEND_PORT);
     return 0;
 }

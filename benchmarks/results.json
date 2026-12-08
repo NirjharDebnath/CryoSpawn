@@ -5,68 +5,68 @@
     "ram_gb": 14.52,
     "kernel": "7.0.0-44-generic",
     "filesystem": "ext4",
-    "timestamp": "2026-12-04 00:56:39 IST"
+    "timestamp": "2026-12-09 01:07:11 IST"
   },
   "lifecycle": {
-    "iterations": 1,
-    "cold_boot_api_ms": 693.32,
-    "cold_boot_ssh_ready_ms": 1859.02,
-    "hibernate_ms": 1010.49,
-    "wake_api_ms": 6.65,
-    "ghost_proxy_autowake_ssh_ms": 162.96,
+    "iterations": 2,
+    "cold_boot_api_ms": 703.49,
+    "cold_boot_ssh_ready_ms": 1892.5,
+    "hibernate_ms": 734.26,
+    "wake_api_ms": 6.53,
+    "ghost_proxy_autowake_ssh_ms": 185.73,
     "state_snap_mb": 0.01,
     "mem_ram_mb": 512.0,
-    "sparse_rootfs_actual_mb": 1519.44
+    "sparse_rootfs_actual_mb": 1519.45
   },
   "proxy_concurrency": {
     "1": {
       "requests": 200,
       "succeeded": 200,
       "errors": 0,
-      "rps": 1272.9,
-      "p50_ms": 0.58,
-      "p95_ms": 1.03,
-      "p99_ms": 5.2
+      "rps": 1739.1,
+      "p50_ms": 0.54,
+      "p95_ms": 0.6,
+      "p99_ms": 0.69
     },
     "10": {
       "requests": 200,
       "succeeded": 200,
       "errors": 0,
-      "rps": 193.3,
-      "p50_ms": 4.17,
-      "p95_ms": 4.51,
-      "p99_ms": 206.46
+      "rps": 198.4,
+      "p50_ms": 3.94,
+      "p95_ms": 4.67,
+      "p99_ms": 204.27
     },
     "50": {
       "requests": 200,
       "succeeded": 200,
       "errors": 0,
       "rps": 45.9,
-      "p50_ms": 4.11,
-      "p95_ms": 1845.17,
-      "p99_ms": 4346.54
+      "p50_ms": 4.27,
+      "p95_ms": 1844.26,
+      "p99_ms": 2686.07
     },
     "100": {
       "requests": 200,
-      "succeeded": 181,
-      "errors": 19,
-      "rps": 18.1,
-      "p50_ms": 4.28,
-      "p95_ms": 4343.15,
-      "p99_ms": 7608.29
+      "succeeded": 170,
+      "errors": 30,
+      "rps": 17.0,
+      "p50_ms": 3.97,
+      "p95_ms": 4345.29,
+      "p99_ms": 7607.4
     },
     "250": {
       "requests": 200,
-      "succeeded": 138,
-      "errors": 62,
-      "rps": 13.7,
-      "p50_ms": 1440.41,
-      "p95_ms": 4370.13,
-      "p99_ms": 7626.25
+      "succeeded": 128,
+      "errors": 72,
+      "rps": 12.8,
+      "p50_ms": 1447.62,
+      "p95_ms": 7616.75,
+      "p99_ms": 7637.42
     }
   },
   "inter_vm": {
-    "ping_avg_rtt_ms": 0.526,
-    "wake_on_packet_ping_ms": 5206.13
+    "ping_avg_rtt_ms": 0.431,
+    "wake_on_packet_ping_ms": 5211.29
   }
 }
