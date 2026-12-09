@@ -281,6 +281,7 @@ do_start() {
     fi
     echo -e "${C_GREEN}[✓] Start complete.${C_RESET}"
     echo ""
+    sleep 0.4
     do_status
 }
 
@@ -294,6 +295,7 @@ do_stop() {
     done
     echo -e "${C_GREEN}[✓] Stop complete.${C_RESET}"
     echo ""
+    sleep 0.4
     do_status
 }
 
