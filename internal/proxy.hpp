@@ -15,6 +15,7 @@
 #include <netinet/in.h>
 #include <sys/epoll.h>
 #include <sys/eventfd.h>
+#include <poll.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/un.h>
@@ -134,8 +135,10 @@ struct ConnState {
     int vm_fd = -1;
     int vm_id = -1;
     Phase phase = Phase::CONNECTING;
-    bool client_open = true;
-    bool vm_open = true;
+    bool client_rd_open = true;
+    bool client_wr_open = true;
+    bool vm_rd_open = true;
+    bool vm_wr_open = true;
     bool client_in_epoll = false;
     bool vm_in_epoll = false;
     bool client_want_out = false;
@@ -351,12 +354,30 @@ private:
 
         bool reachable = false;
         for (int i = 0; i < 250; ++i) {
-            int probe = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
+            int probe = socket(AF_INET, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
             if (probe >= 0) {
-                if (connect(probe, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) == 0) {
+                int rc = connect(probe, reinterpret_cast<sockaddr*>(&addr), sizeof(addr));
+                if (rc == 0) {
                     close(probe);
                     reachable = true;
                     break;
+                }
+                if (errno == EINPROGRESS) {
+                    struct pollfd pfd{};
+                    pfd.fd = probe;
+                    pfd.events = POLLOUT;
+                    int pr = poll(&pfd, 1, 40);
+                    if (pr > 0 && (pfd.revents & POLLOUT)) {
+                        int err = 0;
+                        socklen_t len = sizeof(err);
+                        if (getsockopt(probe, SOL_SOCKET, SO_ERROR, &err, &len) == 0 && err == 0) {
+                            close(probe);
+                            reachable = true;
+                            break;
+                        }
+                    }
+                    close(probe);
+                    continue;
                 }
                 close(probe);
             }
@@ -411,7 +432,7 @@ private:
         while (true) {
             int client_fd = accept4(listen_fd, nullptr, nullptr, SOCK_NONBLOCK | SOCK_CLOEXEC);
             if (client_fd < 0) {
-                if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR) break;
+                if (errno == EINTR) continue;
                 break;
             }
             if (active_proxy_connections.load(std::memory_order_relaxed) >= MAX_PROXY_CONNECTIONS) {
@@ -469,10 +490,13 @@ private:
     }
 
     void arm_relay_events(EpollWorker* w, const std::shared_ptr<ConnState>& conn) {
-        if (conn->client_open) {
-            uint32_t ev_mask = EPOLLRDHUP | EPOLLERR | EPOLLHUP;
-            if (conn->client_want_in) ev_mask |= EPOLLIN;
-            if (conn->client_want_out) ev_mask |= EPOLLOUT;
+        if (conn->client_rd_open || conn->client_wr_open) {
+            uint32_t ev_mask = EPOLLERR | EPOLLHUP;
+            if (conn->client_rd_open) {
+                ev_mask |= EPOLLRDHUP;
+                if (conn->client_want_in) ev_mask |= EPOLLIN;
+            }
+            if (conn->client_wr_open && conn->client_want_out) ev_mask |= EPOLLOUT;
             epoll_event ev{};
             ev.events = ev_mask;
             ev.data.u64 = pack_ep_tag(EP_KIND_CLIENT, conn->client_fd);
@@ -482,10 +506,13 @@ private:
                 w->fd_map[conn->client_fd] = conn;
             }
         }
-        if (conn->vm_open) {
-            uint32_t ev_mask = EPOLLRDHUP | EPOLLERR | EPOLLHUP;
-            if (conn->vm_want_in) ev_mask |= EPOLLIN;
-            if (conn->vm_want_out) ev_mask |= EPOLLOUT;
+        if (conn->vm_rd_open || conn->vm_wr_open) {
+            uint32_t ev_mask = EPOLLERR | EPOLLHUP;
+            if (conn->vm_rd_open) {
+                ev_mask |= EPOLLRDHUP;
+                if (conn->vm_want_in) ev_mask |= EPOLLIN;
+            }
+            if (conn->vm_wr_open && conn->vm_want_out) ev_mask |= EPOLLOUT;
             epoll_event ev{};
             ev.events = ev_mask;
             ev.data.u64 = pack_ep_tag(EP_KIND_VM, conn->vm_fd);
@@ -508,15 +535,17 @@ private:
         }
         if (conn->client_fd >= 0) w->fd_map.erase(conn->client_fd);
         if (conn->vm_fd >= 0) w->fd_map.erase(conn->vm_fd);
-        conn->client_open = false;
-        conn->vm_open = false;
+        conn->client_rd_open = false;
+        conn->client_wr_open = false;
+        conn->vm_rd_open = false;
+        conn->vm_wr_open = false;
     }
 
     bool flush_buffer(
         int dst_fd,
         std::vector<char>& buf,
         size_t& off,
-        bool& dst_open,
+        bool& dst_wr_open,
         bool& want_out,
         bool& shutdown_wr_pending
     ) {
@@ -526,11 +555,12 @@ private:
                 off += static_cast<size_t>(s);
                 continue;
             }
+            if (s < 0 && errno == EINTR) continue;
             if (s < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
                 want_out = true;
                 return true;
             }
-            dst_open = false;
+            dst_wr_open = false;
             return false;
         }
         buf.clear();
@@ -539,6 +569,7 @@ private:
         if (shutdown_wr_pending && dst_fd >= 0) {
             shutdown(dst_fd, SHUT_WR);
             shutdown_wr_pending = false;
+            dst_wr_open = false;
         }
         return true;
     }
@@ -566,17 +597,23 @@ private:
         int64_t now_ms = now_steady_ms();
         int64_t now_s = now_epoch_sec();
 
-        if (events & (EPOLLIN | EPOLLRDHUP | EPOLLHUP | EPOLLERR)) {
+        if (events & EPOLLERR) {
+            close_conn(w, conn);
+            return;
+        }
+
+        if (events & (EPOLLIN | EPOLLRDHUP | EPOLLHUP)) {
             char tmp[RELAY_BUF_CHUNK];
             auto& dst_buf = is_client ? conn->c2v_buf : conn->v2c_buf;
             size_t& dst_off = is_client ? conn->c2v_off : conn->v2c_off;
             int dst_fd = is_client ? conn->vm_fd : conn->client_fd;
-            bool& src_open = is_client ? conn->client_open : conn->vm_open;
-            bool& dst_open = is_client ? conn->vm_open : conn->client_open;
+            bool& src_rd_open = is_client ? conn->client_rd_open : conn->vm_rd_open;
+            bool& src_want_in = is_client ? conn->client_want_in : conn->vm_want_in;
+            bool& dst_wr_open = is_client ? conn->vm_wr_open : conn->client_wr_open;
             bool& dst_want_out = is_client ? conn->vm_want_out : conn->client_want_out;
             bool& dst_sh_wr = is_client ? conn->shutdown_vm_wr_pending : conn->shutdown_client_wr_pending;
 
-            while (src_open) {
+            while (src_rd_open) {
                 ssize_t n = recv(fd, tmp, sizeof(tmp), 0);
                 if (n > 0) {
                     conn->last_activity_ms = now_ms;
@@ -584,54 +621,58 @@ private:
                         touch_vm_activity(conn->vm_id);
                         conn->last_touch_sec = now_s;
                     }
-                    dst_buf.insert(dst_buf.end(), tmp, tmp + n);
-                    flush_buffer(dst_fd, dst_buf, dst_off, dst_open, dst_want_out, dst_sh_wr);
-                    if (dst_buf.size() - dst_off >= RELAY_BUF_CHUNK * 4) {
-                        // Backpressure: pause reading until destination drains
-                        if (is_client) conn->client_want_in = false;
-                        else conn->vm_want_in = false;
-                        break;
+                    if (dst_wr_open) {
+                        dst_buf.insert(dst_buf.end(), tmp, tmp + n);
+                        flush_buffer(dst_fd, dst_buf, dst_off, dst_wr_open, dst_want_out, dst_sh_wr);
+                        if (dst_buf.size() - dst_off >= RELAY_BUF_CHUNK * 4) {
+                            src_want_in = false;
+                            break;
+                        }
                     }
                 } else if (n == 0) {
-                    src_open = false;
+                    src_rd_open = false;
+                    src_want_in = false;
                     if (dst_off < dst_buf.size()) {
                         dst_sh_wr = true;
-                    } else if (dst_fd >= 0) {
+                    } else if (dst_fd >= 0 && dst_wr_open) {
                         shutdown(dst_fd, SHUT_WR);
+                        dst_wr_open = false;
                     }
                     break;
                 } else {
+                    if (errno == EINTR) continue;
                     if (errno == EAGAIN || errno == EWOULDBLOCK) break;
-                    src_open = false;
-                    dst_open = false;
+                    src_rd_open = false;
+                    src_want_in = false;
+                    dst_wr_open = false;
                     break;
                 }
             }
         }
 
-        if ((events & EPOLLOUT) && conn->client_open && conn->vm_open) {
-            if (is_client) {
-                flush_buffer(conn->client_fd, conn->v2c_buf, conn->v2c_off, conn->client_open, conn->client_want_out, conn->shutdown_client_wr_pending);
-                if (conn->v2c_buf.empty() && conn->vm_open) conn->vm_want_in = true;
-            } else {
-                flush_buffer(conn->vm_fd, conn->c2v_buf, conn->c2v_off, conn->vm_open, conn->vm_want_out, conn->shutdown_vm_wr_pending);
-                if (conn->c2v_buf.empty() && conn->client_open) conn->client_want_in = true;
+        if (events & EPOLLOUT) {
+            if (is_client && conn->client_wr_open) {
+                flush_buffer(conn->client_fd, conn->v2c_buf, conn->v2c_off, conn->client_wr_open, conn->client_want_out, conn->shutdown_client_wr_pending);
+                if (conn->v2c_buf.empty() && conn->vm_rd_open) conn->vm_want_in = true;
+            } else if (!is_client && conn->vm_wr_open) {
+                flush_buffer(conn->vm_fd, conn->c2v_buf, conn->c2v_off, conn->vm_wr_open, conn->vm_want_out, conn->shutdown_vm_wr_pending);
+                if (conn->c2v_buf.empty() && conn->client_rd_open) conn->client_want_in = true;
             }
             conn->last_activity_ms = now_ms;
         }
 
-        if (!conn->client_open && conn->client_in_epoll) {
+        if (!conn->client_rd_open && !conn->client_wr_open && conn->client_in_epoll) {
             epoll_ctl(w->epfd, EPOLL_CTL_DEL, conn->client_fd, nullptr);
             conn->client_in_epoll = false;
             w->fd_map.erase(conn->client_fd);
         }
-        if (!conn->vm_open && conn->vm_in_epoll) {
+        if (!conn->vm_rd_open && !conn->vm_wr_open && conn->vm_in_epoll) {
             epoll_ctl(w->epfd, EPOLL_CTL_DEL, conn->vm_fd, nullptr);
             conn->vm_in_epoll = false;
             w->fd_map.erase(conn->vm_fd);
         }
 
-        if (!conn->client_open && !conn->vm_open) {
+        if (!conn->client_rd_open && !conn->client_wr_open && !conn->vm_rd_open && !conn->vm_wr_open) {
             close_conn(w, conn);
             return;
         }
@@ -669,10 +710,11 @@ private:
                 }
             }
 
-            // Reap idle relay connections after RELAY_IDLE_MS (matches prior 30s poll timeout)
+            // Reap idle relay connections after RELAY_IDLE_MS (deduplicated per ConnState)
             int64_t now_ms = now_steady_ms();
             std::vector<std::shared_ptr<ConnState>> expired;
             for (const auto& kv : w->fd_map) {
+                if (kv.first == kv.second->vm_fd && kv.second->client_in_epoll) continue;
                 if (now_ms - kv.second->last_activity_ms > RELAY_IDLE_MS) {
                     expired.push_back(kv.second);
                 }

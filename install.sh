@@ -73,6 +73,7 @@ case "$MODE_CHOICE" in
         PUBLIC_DOMAIN="${PUBLIC_DOMAIN#http://}"
         PUBLIC_DOMAIN="${PUBLIC_DOMAIN#https://}"
         PUBLIC_DOMAIN="${PUBLIC_DOMAIN#.}"
+        PUBLIC_DOMAIN="${PUBLIC_DOMAIN%/}"
         read -r -p "Serving over HTTPS (reverse proxy TLS)? [Y/n]: " use_tls
         [[ "${use_tls,,}" != "n" ]] && SECURE_COOKIES="1"
         ;;
@@ -84,6 +85,7 @@ case "$MODE_CHOICE" in
         PUBLIC_DOMAIN="${PUBLIC_DOMAIN#http://}"
         PUBLIC_DOMAIN="${PUBLIC_DOMAIN#https://}"
         PUBLIC_DOMAIN="${PUBLIC_DOMAIN#.}"
+        PUBLIC_DOMAIN="${PUBLIC_DOMAIN%/}"
         ;;
     *)
         echo "[-] Invalid choice."
@@ -193,27 +195,37 @@ ADMIN_SECRET_KEY="${CRYOSPAWN_ADMIN_SECRET_KEY:-$(python3 -c 'import secrets; pr
 ADMIN_USER="${CRYOSPAWN_ADMIN_USER:-hostadmin}"
 ADMIN_PASSWORD="${CRYOSPAWN_ADMIN_PASSWORD:-$(python3 -c 'import secrets; print(secrets.token_urlsafe(16))')}"
 
-cat > "$ENV_FILE" <<EOF
+if [ ! -f "$ENV_FILE" ]; then
+    cat > "$ENV_FILE" <<'EOF'
 # CryoSpawn Environment Configuration
 # Edit this file and run: sudo cryospawn-ctl update
-
-CRYOSPAWN_BACKEND_HOST=${BACKEND_HOST}
-CRYOSPAWN_BACKEND_PORT=${BACKEND_PORT}
-CRYOSPAWN_FRONTEND_HOST=${FRONTEND_HOST}
-CRYOSPAWN_FRONTEND_PORT=${FRONTEND_PORT}
-CRYOSPAWN_ADMIN_HOST=${ADMIN_HOST}
-CRYOSPAWN_ADMIN_PORT=${ADMIN_PORT}
-CRYOSPAWN_NGINX_PORT=${NGINX_PORT}
-CRYOSPAWN_PUBLIC_DOMAIN=${PUBLIC_DOMAIN}
-CRYOSPAWN_SECURE_COOKIES=${SECURE_COOKIES}
-
-CRYOSPAWN_SECRET_KEY=${SECRET_KEY}
-CRYOSPAWN_INTERNAL_SECRET=${INTERNAL_SECRET}
-
-CRYOSPAWN_ADMIN_USER=${ADMIN_USER}
-CRYOSPAWN_ADMIN_PASSWORD=${ADMIN_PASSWORD}
-CRYOSPAWN_ADMIN_SECRET_KEY=${ADMIN_SECRET_KEY}
 EOF
+fi
+
+upsert_env() {
+    local key="$1"
+    local val="$2"
+    if grep -q "^${key}=" "$ENV_FILE"; then
+        sed -i "s|^${key}=.*|${key}=${val}|" "$ENV_FILE"
+    else
+        printf '%s=%s\n' "$key" "$val" >> "$ENV_FILE"
+    fi
+}
+
+upsert_env "CRYOSPAWN_BACKEND_HOST" "${BACKEND_HOST}"
+upsert_env "CRYOSPAWN_BACKEND_PORT" "${BACKEND_PORT}"
+upsert_env "CRYOSPAWN_FRONTEND_HOST" "${FRONTEND_HOST}"
+upsert_env "CRYOSPAWN_FRONTEND_PORT" "${FRONTEND_PORT}"
+upsert_env "CRYOSPAWN_ADMIN_HOST" "${ADMIN_HOST}"
+upsert_env "CRYOSPAWN_ADMIN_PORT" "${ADMIN_PORT}"
+upsert_env "CRYOSPAWN_NGINX_PORT" "${NGINX_PORT}"
+upsert_env "CRYOSPAWN_PUBLIC_DOMAIN" "${PUBLIC_DOMAIN}"
+upsert_env "CRYOSPAWN_SECURE_COOKIES" "${SECURE_COOKIES}"
+upsert_env "CRYOSPAWN_SECRET_KEY" "${SECRET_KEY}"
+upsert_env "CRYOSPAWN_INTERNAL_SECRET" "${INTERNAL_SECRET}"
+upsert_env "CRYOSPAWN_ADMIN_USER" "${ADMIN_USER}"
+upsert_env "CRYOSPAWN_ADMIN_PASSWORD" "${ADMIN_PASSWORD}"
+upsert_env "CRYOSPAWN_ADMIN_SECRET_KEY" "${ADMIN_SECRET_KEY}"
 chmod 0640 "$ENV_FILE"
 chown "root:${FRONTEND_GROUP}" "$ENV_FILE"
 

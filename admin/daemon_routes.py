@@ -185,7 +185,7 @@ def _is_frontend_port_open() -> bool:
 def _find_frontend_pids() -> list:
     pids = []
     try:
-        out = subprocess.check_output(["pgrep", "-f", "frontend/app\\.py"], text=True).strip()
+        out = subprocess.check_output(["pgrep", "-f", "python.*frontend/app\\.py"], text=True).strip()
         for line in out.splitlines():
             try:
                 p = int(line.strip())

@@ -27,11 +27,16 @@ fi
 
 echo -e "${C_CYAN}[*]${C_RESET} Configuring Nginx (listen :${NGINX_PORT} -> frontend :${FRONTEND_PORT})..."
 
+SERVER_NAMES="cryospawn.* app.* admin.*"
+if [ -n "${CRYOSPAWN_PUBLIC_DOMAIN:-}" ]; then
+    SERVER_NAMES="${SERVER_NAMES} ${CRYOSPAWN_PUBLIC_DOMAIN}"
+fi
+
 $SUDO tee /etc/nginx/conf.d/cryospawn.conf >/dev/null <<EOF
 # 1. Platform Ingress (Python Flask Dashboard & Auth API)
 server {
     listen ${NGINX_PORT};
-    server_name cryospawn.* app.* admin.*;
+    server_name ${SERVER_NAMES};
 
     location / {
         proxy_pass http://127.0.0.1:${FRONTEND_PORT};

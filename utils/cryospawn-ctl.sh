@@ -247,6 +247,7 @@ do_enable() {
         fi
     done
     echo ""
+    sleep 0.4
     do_status
 }
 
@@ -259,6 +260,7 @@ do_disable() {
         fi
     done
     echo ""
+    sleep 0.4
     do_status
 }
 
@@ -330,6 +332,7 @@ do_update() {
     done
     echo -e "${C_GREEN}[✓] Configuration applied and services restarted.${C_RESET}"
     echo ""
+    sleep 0.4
     do_status
 }
 
@@ -363,18 +366,24 @@ print_unit_row() {
         enabled_col="${C_DIM}-${C_RESET}"
     fi
 
-    local port_str="-"
+    local port_plain="-"
+    local port_color="${C_DIM}"
     if [ -n "$port" ] && [ "$port" != "-" ]; then
         if is_port_listening "$port"; then
-            port_str="${C_GREEN}:${port} (listening)${C_RESET}"
+            port_plain=":${port} (listening)"
+            port_color="${C_GREEN}"
         else
-            port_str="${C_DIM}:${port} (closed)${C_RESET}"
+            port_plain=":${port} (closed)"
         fi
     elif [ "$unit" = "cloudflared" ]; then
-        port_str="${C_DIM}outbound tunnel${C_RESET}"
+        port_plain="outbound tunnel"
     fi
 
-    printf "  %-26s %-22b %-20b %-28b %s\n" \
+    local port_padded
+    printf -v port_padded "%-19s" "$port_plain"
+    local port_str="${port_color}${port_padded}${C_RESET}"
+
+    printf "  %-26s %-22b %-20b %b %s\n" \
         "${unit}.service" "$active_col" "$enabled_col" "$port_str" "${C_DIM}${role}${C_RESET}"
 }
 
