@@ -110,6 +110,13 @@ def admin_database_page():
     return send_from_directory(app.static_folder, "database.html")
 
 
+@app.route("/logs")
+def admin_logs_page():
+    if not session.get("admin_authenticated"):
+        return redirect("/login")
+    return send_from_directory(app.static_folder, "logs.html")
+
+
 @app.route("/login")
 def admin_login_page():
     return send_from_directory(app.static_folder, "login.html")

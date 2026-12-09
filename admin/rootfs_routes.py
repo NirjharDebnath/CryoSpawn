@@ -9,6 +9,7 @@ import shutil
 import signal
 import socket
 import subprocess
+import tempfile
 import termios
 
 from flask import Blueprint, Response, jsonify, request, session
@@ -316,8 +317,7 @@ def ws_admin_rootfs_shell():
     if sock is None:
         return jsonify({"error": "WebSocket transport unavailable"}), 501
 
-    mnt = _mount_dir()
-    os.makedirs(mnt, exist_ok=True)
+    mnt = tempfile.mkdtemp(prefix="cryo-chroot-")
     handshake = (
         "HTTP/1.1 101 Switching Protocols\r\n"
         "Upgrade: websocket\r\n"
@@ -332,17 +332,21 @@ def ws_admin_rootfs_shell():
             sock.close()
         except OSError:
             pass
+        try:
+            os.rmdir(mnt)
+        except OSError:
+            pass
         return Response("", status=204)
-
-    for sub in ("dev", "sys", "proc"):
-        subprocess.run(["umount", "-l", os.path.join(mnt, sub)], check=False, stderr=subprocess.DEVNULL)
-    subprocess.run(["umount", "-l", mnt], check=False, stderr=subprocess.DEVNULL)
 
     mount_res = subprocess.run(["mount", "-o", "loop", target, mnt], capture_output=True, text=True)
     if mount_res.returncode != 0:
         try:
             send_ws_text(sock, f"\r\n\x1b[31m[-] Failed to mount {os.path.basename(target)}: {mount_res.stderr.strip()}\x1b[0m\r\n")
             sock.close()
+        except OSError:
+            pass
+        try:
+            os.rmdir(mnt)
         except OSError:
             pass
         return Response("", status=204)
@@ -370,7 +374,11 @@ def ws_admin_rootfs_shell():
         pass
 
     chroot_bin = shutil.which("chroot") or "/usr/sbin/chroot"
-    shell_bin = "/bin/bash" if os.path.exists(os.path.join(mnt, "bin", "bash")) else "/bin/sh"
+    shell_bin = next(
+        (c for c in ("/bin/bash", "/usr/bin/bash", "/bin/sh", "/usr/bin/sh")
+         if os.path.lexists(os.path.join(mnt, c.lstrip("/")))),
+        "/bin/sh",
+    )
 
     master_fd, slave_fd = pty.openpty()
     set_pty_winsize(master_fd, 24, 80)
@@ -440,8 +448,17 @@ def ws_admin_rootfs_shell():
         except Exception:
             pass
         for sub in ("dev", "sys", "proc"):
-            subprocess.run(["umount", "-l", os.path.join(mnt, sub)], check=False, stderr=subprocess.DEVNULL)
-        subprocess.run(["umount", "-l", mnt], check=False, stderr=subprocess.DEVNULL)
+            sub_mnt = os.path.join(mnt, sub)
+            r = subprocess.run(["umount", sub_mnt], check=False, stderr=subprocess.DEVNULL)
+            if r.returncode != 0:
+                subprocess.run(["umount", "-l", sub_mnt], check=False, stderr=subprocess.DEVNULL)
+        r_root = subprocess.run(["umount", mnt], check=False, stderr=subprocess.DEVNULL)
+        if r_root.returncode != 0:
+            subprocess.run(["umount", "-l", mnt], check=False, stderr=subprocess.DEVNULL)
+        try:
+            os.rmdir(mnt)
+        except OSError:
+            pass
         for fn in (lambda: sock.shutdown(socket.SHUT_RDWR), sock.close):
             try:
                 fn()

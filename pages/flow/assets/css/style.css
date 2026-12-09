@@ -16,6 +16,7 @@
   --toggler-filter: none;
 
   --ice: #0b4f7c;      /* control plane / requests */
+  --ice-fg: #ffffff;
   --ice-soft: rgba(14, 107, 168, .12);
   --run: #21805b;      /* running / on */
   --run-soft: rgba(33, 128, 91, .14);
@@ -52,6 +53,7 @@ html.moonlight {
   --toggler-filter: invert(1);
 
   --ice: #38bdf8;
+  --ice-fg: #00121a;
   --ice-soft: rgba(56, 189, 248, .14);
   --run: #34d399;
   --run-soft: rgba(52, 211, 153, .16);
@@ -181,10 +183,10 @@ a:hover { color: color-mix(in srgb, var(--ice) 75%, var(--text)); }
   display: inline-flex; align-items: center; gap: 6px; transition: all .18s;
 }
 .btn-scn i { color: var(--c); }
-.btn-scn:hover { border-color: var(--c); color: #fff; transform: translateY(-1px); }
+.btn-scn:hover { border-color: var(--c); color: var(--text); background: color-mix(in srgb, var(--c) 12%, var(--surface)); transform: translateY(-1px); }
 .btn-scn.active { background: color-mix(in srgb, var(--c) 18%, var(--surface-2)); border-color: var(--c); box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 18%, transparent); }
-.btn-ctl { font-size: .78rem; padding: 4px 8px; border-radius: 8px; color: var(--muted); background: transparent; border: 1px solid var(--line-2); }
-.btn-ctl:hover, .btn-ctl.active { color: var(--text); border-color: var(--ice); }
+.btn-ctl { font-size: .78rem; padding: 4px 8px; border-radius: 8px; color: var(--muted); background: transparent; border: 1px solid var(--line-2); transition: all .18s; }
+.btn-ctl:hover, .btn-ctl.active { color: var(--text); border-color: var(--ice); background: var(--ice-soft); }
 .btn-ctl:disabled { opacity: .4; }
 
 .map-body { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 10px; padding-top: 10px; align-items: stretch; }
@@ -262,7 +264,7 @@ a:hover { color: color-mix(in srgb, var(--ice) 75%, var(--text)); }
 .log-list li.done { color: var(--muted); }
 .log-list li.done::before { background: color-mix(in srgb, var(--run) 30%, var(--line)); color: var(--text); }
 .log-list li.now { color: var(--text); background: var(--ice-soft); }
-.log-list li.now::before { background: var(--ice); color: #00121a; }
+.log-list li.now::before { background: var(--ice); color: var(--ice-fg); }
 .log-list li .ref { display: block; font: 10.5px var(--mono); color: var(--dim); margin-top: 3px; }
 .log-empty { color: var(--dim); font-size: .9rem; padding: 18px; text-align: center; }
 .log-empty i { font-size: 1.8rem; display: block; margin-bottom: 6px; color: var(--ice); }
@@ -345,7 +347,8 @@ a:hover { color: color-mix(in srgb, var(--ice) 75%, var(--text)); }
 .seq-arrow.r::after { right: -2px; border-left: 7px solid var(--c, var(--ice)); border-right: 0; }
 .seq-arrow.l::after { left: -2px; border-right: 7px solid var(--c, var(--ice)); border-left: 0; }
 .seq-self { position: absolute; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; border: 2px solid var(--c, var(--ice)); background: var(--bg); }
-.seq-dot { position: absolute; top: 50%; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border-radius: 50%; background: #fff; box-shadow: 0 0 10px 2px var(--c, var(--ice)); opacity: 0; }
+.seq-dot { position: absolute; top: 50%; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border-radius: 50%; background: var(--c, var(--ice)); box-shadow: 0 0 8px 1px var(--c, var(--ice)); opacity: 0; }
+.moonlight .seq-dot { background: #fff; box-shadow: 0 0 10px 2px var(--c, var(--ice)); }
 .seq-text { padding: 10px 0; font-size: .88rem; color: var(--text); border-top: 1px solid var(--line); display: flex; gap: 10px; }
 .seq-text .n { font: 600 11px var(--mono); color: var(--c, var(--ice)); flex: none; padding-top: 2px; width: 20px; }
 .seq-text .ref { display: block; font: 10.5px var(--mono); color: var(--dim); margin-top: 2px; }

@@ -206,6 +206,7 @@ def daemon_status():
     return jsonify({
         "running": bool(pid or http_alive),
         "pid": pid,
+        "port": get_backend_port(),
         "http_alive": http_alive,
         "backend_url": get_backend_url(),
         "binary_exists": os.path.isfile(get_daemon_bin()),

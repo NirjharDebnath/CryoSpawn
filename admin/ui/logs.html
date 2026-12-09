@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CryoSpawn Admin - Live Daemon Logs</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="min-h-screen bg-[#f0f7fc] text-[#0c2238] font-sans antialiased flex flex-col">
+    <header class="bg-white/95 border-b border-sky-200 px-5 py-3 flex flex-wrap items-center justify-between gap-3 sticky top-0 z-20 backdrop-blur-sm">
+        <div class="flex items-center gap-3">
+            <span class="w-8 h-8 rounded-lg bg-[#0b4f7c] text-white flex items-center justify-center font-bold text-sm shadow-sm">⚡</span>
+            <div>
+                <h1 class="text-sm font-bold text-[#0c2238] leading-tight">Live Daemon Output</h1>
+                <p class="text-[11px] font-mono text-[#486581]">logs/cryospawn.log</p>
+            </div>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+            <label class="inline-flex items-center gap-1.5 text-xs font-medium text-[#1e3a52] bg-sky-50 border border-sky-200 rounded-lg px-2.5 py-1.5 cursor-pointer select-none">
+                <input id="auto-refresh" type="checkbox" checked class="accent-[#0b4f7c]">
+                <span>Auto-refresh (3s)</span>
+            </label>
+            <button onclick="loadLogs()" class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-sky-50 hover:bg-sky-100 text-[#0b4f7c] border border-sky-200 transition-colors">Refresh</button>
+            <button onclick="clearLogs()" class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 transition-colors">Clear Logs</button>
+            <button onclick="closeBackToOverview()" class="text-xs font-semibold px-3.5 py-1.5 rounded-lg bg-[#0b4f7c] hover:bg-[#093e63] text-white transition-colors">Close &amp; Return</button>
+        </div>
+    </header>
+
+    <main class="flex-1 p-4 sm:p-6 flex flex-col max-w-7xl w-full mx-auto">
+        <div class="flex-1 bg-white border border-sky-200 rounded-2xl shadow-sm overflow-hidden flex flex-col">
+            <pre id="daemon-logs" class="flex-1 bg-slate-50 text-slate-800 text-xs font-mono p-4 overflow-y-auto whitespace-pre-wrap leading-relaxed min-h-[75vh]">Loading daemon logs...</pre>
+        </div>
+    </main>
+
+    <script src="/shared.js"></script>
+    <script>
+        let initialLoad = true;
+        async function loadLogs() {
+            try {
+                const r = await api('/api/admin/daemon/logs');
+                const d = await r.json();
+                const el = document.getElementById('daemon-logs');
+                const nearBottom = initialLoad || (el.scrollHeight - el.scrollTop - el.clientHeight < 64);
+                const nextText = d.logs || '';
+                if (el.textContent !== nextText) {
+                    el.textContent = nextText;
+                    if (nearBottom) el.scrollTop = el.scrollHeight;
+                }
+                initialLoad = false;
+            } catch (e) { console.error(e); }
+        }
+
+        async function clearLogs() {
+            const r = await api('/api/admin/daemon/logs/clear', { method: 'POST' });
+            if (r.ok) {
+                document.getElementById('daemon-logs').textContent = '';
+                showAdminToast('Daemon logs cleared.', 'success');
+            } else {
+                showAdminToast('Failed to clear logs.', 'error');
+            }
+        }
+
+        function closeBackToOverview() {
+            try {
+                if (window.opener && !window.opener.closed) {
+                    window.opener.focus();
+                }
+            } catch (_) {}
+            window.close();
+            setTimeout(() => {
+                window.location.href = '/';
+            }, 120);
+        }
+
+        loadLogs();
+        setInterval(() => {
+            if (document.getElementById('auto-refresh').checked) loadLogs();
+        }, 3000);
+    </script>
+</body>
+</html>

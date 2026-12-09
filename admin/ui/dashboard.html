@@ -19,8 +19,8 @@
         <main class="max-w-6xl w-full mx-auto p-5 sm:p-8 space-y-6">
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                    <h1 class="text-2xl font-bold text-[#0c2238]">Host Overview &amp; Daemon</h1>
-                    <p class="text-xs text-[#486581] mt-0.5">Monitor host CPU/RAM/disk telemetry, control the C++ Firecracker daemon (<code class="font-mono">:9090</code>), and run emergency fleet actions.</p>
+                    <h1 class="text-2xl font-bold text-[#0c2238] tracking-tight">Host Overview &amp; Services</h1>
+                    <p class="text-xs text-[#486581] mt-0.5">Monitor host telemetry, control CryoSpawn services, and manage fleet-wide resource limits.</p>
                 </div>
                 <div class="flex flex-wrap gap-2">
                     <button onclick="emergencyHibernateAll()" class="text-xs font-semibold px-3 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200">Emergency Hibernate All</button>
@@ -49,52 +49,57 @@
                 </div>
             </div>
 
-            <!-- Daemon Control Card -->
-            <section class="bg-white rounded-2xl border border-sky-200 p-6 shadow-sm space-y-4">
-                <div class="flex flex-wrap items-center justify-between gap-3">
+            <!-- Service Controls (Daemon + Tenant Frontend) -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <section class="bg-white rounded-2xl border border-sky-200 p-5 shadow-sm flex flex-col justify-between gap-4">
                     <div>
-                        <div class="flex items-center gap-2.5">
-                            <h2 class="text-base font-bold text-[#0c2238]">C++ Hypervisor Daemon (:9090)</h2>
+                        <div class="flex items-center justify-between gap-2">
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <h2 class="text-base font-bold text-[#0c2238]">C++ Hypervisor Daemon</h2>
+                                <span id="daemon-port-badge" class="text-[11px] font-mono font-semibold px-2 py-0.5 rounded-md bg-sky-50 text-[#0b4f7c] border border-sky-200">:-</span>
+                            </div>
                             <span id="daemon-pill" class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200">Checking...</span>
                         </div>
-                        <p id="daemon-meta" class="text-xs font-mono text-[#486581] mt-1">PID: -</p>
+                        <p id="daemon-meta" class="text-xs font-mono text-[#486581] mt-2 break-all">PID: -</p>
                     </div>
-                    <div class="flex flex-wrap gap-2" id="daemon-action-btns">
-                        <button onclick="daemonAction('start')" class="text-xs font-semibold px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white transition-colors">Start</button>
-                        <button onclick="daemonAction('restart')" class="text-xs font-semibold px-3.5 py-2 rounded-lg bg-[#0b4f7c] hover:bg-[#093e63] text-white transition-colors">Restart</button>
-                        <button onclick="daemonAction('stop')" class="text-xs font-semibold px-3.5 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white transition-colors">Stop</button>
-                        <a href="/rootfs" class="text-xs font-semibold px-3.5 py-2 rounded-lg bg-sky-50 hover:bg-sky-100 text-[#0b4f7c] border border-sky-200 transition-colors">Switch RootFS →</a>
+                    <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-sky-100" id="daemon-action-btns">
+                        <button onclick="daemonAction('start')" class="text-xs font-semibold px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white transition-colors">Start</button>
+                        <button onclick="daemonAction('restart')" class="text-xs font-semibold px-3.5 py-1.5 rounded-lg bg-[#0b4f7c] hover:bg-[#093e63] text-white transition-colors">Restart</button>
+                        <button onclick="daemonAction('stop')" class="text-xs font-semibold px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white transition-colors">Stop</button>
+                        <a href="/rootfs" class="ml-auto text-xs font-semibold px-3 py-1.5 rounded-lg bg-sky-50 hover:bg-sky-100 text-[#0b4f7c] border border-sky-200 transition-colors">Switch RootFS →</a>
                     </div>
-                </div>
+                </section>
 
-                <div class="bg-slate-50 border border-sky-200 rounded-xl overflow-hidden">
-                    <div class="px-3.5 py-2 bg-sky-100/70 border-b border-sky-200 flex items-center justify-between text-xs font-semibold text-[#1e3a52]">
-                        <span>Live Daemon Output (logs/cryospawn.log)</span>
-                        <div class="flex items-center gap-3">
-                            <button onclick="loadDaemonLogs()" class="text-[11px] text-[#0b4f7c] hover:underline">Refresh</button>
-                            <button onclick="clearDaemonLogs()" class="text-[11px] text-rose-700 hover:underline">Clear Logs</button>
-                        </div>
-                    </div>
-                    <pre id="daemon-logs" class="text-slate-800 text-xs font-mono p-3.5 h-64 overflow-y-auto whitespace-pre-wrap leading-relaxed">Loading daemon logs...</pre>
-                </div>
-            </section>
-
-            <!-- Tenant Frontend Control Card -->
-            <section class="bg-white rounded-2xl border border-sky-200 p-6 shadow-sm">
-                <div class="flex flex-wrap items-center justify-between gap-3">
+                <section class="bg-white rounded-2xl border border-sky-200 p-5 shadow-sm flex flex-col justify-between gap-4">
                     <div>
-                        <div class="flex items-center gap-2.5">
-                            <h2 class="text-base font-bold text-[#0c2238]">Tenant Web Frontend (<span id="frontend-port-label">:8080</span>)</h2>
+                        <div class="flex items-center justify-between gap-2">
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <h2 class="text-base font-bold text-[#0c2238]">Tenant Web Frontend</h2>
+                                <span id="frontend-port-badge" class="text-[11px] font-mono font-semibold px-2 py-0.5 rounded-md bg-sky-50 text-[#0b4f7c] border border-sky-200">:-</span>
+                            </div>
                             <span id="frontend-pill" class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200">Checking...</span>
                         </div>
-                        <p id="frontend-meta" class="text-xs font-mono text-[#486581] mt-1">PID: -</p>
+                        <p id="frontend-meta" class="text-xs font-mono text-[#486581] mt-2 break-all">PID: -</p>
                     </div>
-                    <div class="flex flex-wrap gap-2" id="frontend-action-btns">
-                        <button onclick="frontendAction('start')" class="text-xs font-semibold px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white transition-colors">Start</button>
-                        <button onclick="frontendAction('restart')" class="text-xs font-semibold px-3.5 py-2 rounded-lg bg-[#0b4f7c] hover:bg-[#093e63] text-white transition-colors">Restart</button>
-                        <button onclick="frontendAction('stop')" class="text-xs font-semibold px-3.5 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white transition-colors">Stop</button>
+                    <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-sky-100" id="frontend-action-btns">
+                        <button onclick="frontendAction('start')" class="text-xs font-semibold px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white transition-colors">Start</button>
+                        <button onclick="frontendAction('restart')" class="text-xs font-semibold px-3.5 py-1.5 rounded-lg bg-[#0b4f7c] hover:bg-[#093e63] text-white transition-colors">Restart</button>
+                        <button onclick="frontendAction('stop')" class="text-xs font-semibold px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white transition-colors">Stop</button>
+                    </div>
+                </section>
+            </div>
+
+            <!-- Live Daemon Logs (Daylight Theme) -->
+            <section class="bg-white border border-sky-200 rounded-2xl overflow-hidden shadow-sm">
+                <div class="px-4 py-2.5 bg-sky-100/70 border-b border-sky-200 flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-[#1e3a52]">
+                    <span>Live Daemon Output <span class="text-[#486581] font-mono font-normal">(logs/cryospawn.log)</span></span>
+                    <div class="flex items-center gap-3">
+                        <button onclick="popOutLogs()" class="text-[11px] font-semibold px-2.5 py-1 rounded-md bg-white hover:bg-sky-50 text-[#0b4f7c] border border-sky-200 transition-colors">Pop Out ↗</button>
+                        <button onclick="loadDaemonLogs()" class="text-[11px] text-[#0b4f7c] hover:underline">Refresh</button>
+                        <button onclick="clearDaemonLogs()" class="text-[11px] text-rose-700 hover:underline">Clear Logs</button>
                     </div>
                 </div>
+                <pre id="daemon-logs" class="bg-slate-50 text-slate-800 text-xs font-mono p-4 h-64 overflow-y-auto whitespace-pre-wrap leading-relaxed">Loading daemon logs...</pre>
             </section>
 
             <!-- Resource Quotas & Limits -->
@@ -131,24 +136,6 @@
                 </form>
                 <div id="quota-msg" class="hidden text-xs font-semibold"></div>
             </section>
-
-            <!-- Tenant Frontend Control Card -->
-            <section class="bg-white rounded-2xl border border-sky-200 p-6 shadow-sm">
-                <div class="flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                        <div class="flex items-center gap-2.5">
-                            <h2 class="text-base font-bold text-[#0c2238]">Tenant Web Frontend (<span id="frontend-port-label">:8080</span>)</h2>
-                            <span id="frontend-pill" class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200">Checking...</span>
-                        </div>
-                        <p id="frontend-meta" class="text-xs font-mono text-[#486581] mt-1">PID: -</p>
-                    </div>
-                    <div class="flex flex-wrap gap-2" id="frontend-action-btns">
-                        <button onclick="frontendAction('start')" class="text-xs font-semibold px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white transition-colors">Start</button>
-                        <button onclick="frontendAction('restart')" class="text-xs font-semibold px-3.5 py-2 rounded-lg bg-[#0b4f7c] hover:bg-[#093e63] text-white transition-colors">Restart</button>
-                        <button onclick="frontendAction('stop')" class="text-xs font-semibold px-3.5 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white transition-colors">Stop</button>
-                    </div>
-                </div>
-            </section>
         </main>
     </div>
 
@@ -169,6 +156,7 @@
                 pill.className = d.running
                     ? 'text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200'
                     : 'text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200';
+                document.getElementById('daemon-port-badge').textContent = d.port ? `:${d.port}` : ':-';
                 document.getElementById('daemon-meta').textContent =
                     `PID: ${d.pid ?? 'none'} • HTTP: ${d.http_alive ? 'up' : 'down'} • RootFS: ${d.active_rootfs_name} • Kernel: ${d.active_kernel_name || '-'}`;
 
@@ -178,7 +166,7 @@
                 fePill.className = fe.running
                     ? 'text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200'
                     : 'text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200';
-                document.getElementById('frontend-port-label').textContent = `:${fe.port || 8080}`;
+                document.getElementById('frontend-port-badge').textContent = fe.port ? `:${fe.port}` : ':-';
                 document.getElementById('frontend-meta').textContent =
                     `PID: ${fe.pid ?? 'none'} • Port: ${fe.port_open ? 'listening' : 'closed'} • Mode: ${fe.systemd ? 'systemd (non-root)' : 'process'}`;
 
@@ -212,6 +200,11 @@
             } else {
                 showAdminToast('Failed to clear logs.', 'error');
             }
+        }
+
+        function popOutLogs() {
+            const w = window.open('/logs', 'CryoSpawnDaemonLogs');
+            if (w) w.focus();
         }
 
         async function daemonAction(act) {
