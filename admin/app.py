@@ -22,6 +22,7 @@ app.secret_key = os.environ.get("CRYOSPAWN_ADMIN_SECRET_KEY") or secrets.token_h
 app.config["SESSION_COOKIE_NAME"] = "cryospawn_admin_session"
 app.config["SESSION_COOKIE_HTTPONLY"] = True
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 0
 
 app.register_blueprint(daemon_bp)
 app.register_blueprint(rootfs_bp)

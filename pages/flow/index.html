@@ -57,7 +57,6 @@
         <li class="nav-item"><a class="nav-link" href="#addressing">Addressing</a></li>
         <li class="nav-item"><a class="nav-link" href="#flows-section">Flows</a></li>
         <li class="nav-item"><a class="nav-link" href="../docs/"><i class="bi bi-book me-1"></i>Docs</a></li>
-        <li class="nav-item"><a class="nav-link" href="https://cryospawn.zibai.space/dashboard"><i class="bi bi-speedometer2 me-1"></i>Dashboard</a></li>
         <li class="nav-item"><button class="btn-ctl theme-toggle" id="flow-theme-toggle" type="button" aria-label="Switch to moonlight theme"><i class="bi bi-moon-stars"></i><span>Moonlight</span></button></li>
         <li class="nav-item"><a class="nav-link" href="https://github.com/NirjharDebnath/CryoSpawn"><i class="bi bi-github"></i></a></li>
       </ul>
@@ -348,6 +347,48 @@
       syncThemeControl();
     });
     syncThemeControl();
+
+    if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const backdrop = document.querySelector(".alpine-backdrop");
+    if (!backdrop) return;
+    const canvas = document.createElement("canvas");
+    canvas.style.cssText = "position:absolute;inset:0;width:100%;height:100%;pointer-events:none;";
+    backdrop.appendChild(canvas);
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    const resize = () => {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+    };
+    resize();
+    window.addEventListener("resize", resize);
+    const flakes = Array.from({ length: 24 }, (_, i) => ({
+      x: Math.random() * canvas.width,
+      y: Math.random() * canvas.height,
+      size: 10 + Math.random() * 8,
+      vy: 0.28 + Math.random() * 0.45,
+      vx: (Math.random() - 0.5) * 0.25,
+      a: 0.35 + Math.random() * 0.35,
+      glyph: (i % 3 === 0) ? "❅" : "❄️"
+    }));
+    function tick() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      const flakeColor = root.classList.contains("moonlight") ? "#bae6fd" : "#7dd3fc";
+      for (const f of flakes) {
+        f.y += f.vy;
+        f.x += f.vx + Math.sin(f.y * 0.015) * 0.15;
+        if (f.y > canvas.height + 16) { f.y = -16; f.x = Math.random() * canvas.width; }
+        if (f.x > canvas.width + 16) f.x = -16;
+        if (f.x < -16) f.x = canvas.width + 16;
+        ctx.globalAlpha = f.a;
+        ctx.font = `${f.size}px sans-serif`;
+        ctx.fillStyle = flakeColor;
+        ctx.fillText(f.glyph, f.x, f.y);
+      }
+      ctx.globalAlpha = 1;
+      requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
   })();
 </script>
 </body>
