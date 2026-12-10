@@ -1,15 +1,18 @@
+"""CryoSpawn Tenant Web Frontend (non-root Flask app): handles user auth, projects, UI pages, WebSocket SSH console, and API proxying to the C++ daemon."""
+
 from flask import Flask, send_from_directory, request, Response, session, redirect, jsonify
 from werkzeug.security import generate_password_hash, check_password_hash
 import sqlite3
 import requests
 import os
 import re
+import http.client
 import json
 import secrets
 import socket
 
 try:
-    from frontend.ws_console import build_ws_accept, bridge_websocket_to_pty
+    from frontend.ws_console import accept_ws_connection, bridge_websocket_to_pty, close_ws_socket
     from frontend.quotas import (
         check_vm_quota,
         check_volume_quota,
@@ -17,7 +20,7 @@ try:
         get_resource_summary,
     )
 except ImportError:
-    from ws_console import build_ws_accept, bridge_websocket_to_pty
+    from ws_console import accept_ws_connection, bridge_websocket_to_pty, close_ws_socket
     from quotas import (
         check_vm_quota,
         check_volume_quota,
@@ -29,6 +32,7 @@ ROOT_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 
 
 def _load_dotenv():
+    """Load key=value pairs from `.env` into os.environ without overwriting existing variables."""
     env_path = os.path.join(ROOT_DIR, '.env')
     if not os.path.isfile(env_path):
         return
@@ -133,6 +137,7 @@ init_db()
 # --- AUTH ROUTES ---
 @app.route('/api/auth/login', methods=['POST'])
 def login():
+    """Authenticate a tenant user via username/password and store user_id/role in the session."""
     raw_data = request.get_json(silent=True)
     data = raw_data if isinstance(raw_data, dict) else {}
     username = data.get('username')
@@ -156,6 +161,7 @@ def login():
 
 @app.route('/api/auth/register', methods=['POST'])
 def register():
+    """Create a new tenant user account and immediately sign them in."""
     raw_data = request.get_json(silent=True)
     data = raw_data if isinstance(raw_data, dict) else {}
     username = data.get('username', '').strip() if isinstance(data.get('username'), str) else ''
@@ -482,6 +488,7 @@ def serve_project_page(project_name):
 
 
 def _authorize_vm_console(vm_uuid):
+    """Verify the current user owns `vm_uuid` and has SSH (port 22) exposed before opening a console."""
     if 'user_id' not in session:
         return None, ("Unauthorized", 401)
     if not isinstance(vm_uuid, str) or not VM_UUID_RE.match(vm_uuid):
@@ -533,45 +540,28 @@ def serve_console_page(vm_uuid):
 @app.route('/ws/console/<vm_uuid>', websocket=True)
 @app.route('/ws/console/<vm_uuid>', websocket=False)
 def ws_console(vm_uuid):
+    """Upgrade the browser connection to WebSocket and bridge it to the VM's SSH PTY."""
     vm_data, err = _authorize_vm_console(vm_uuid)
     if err is not None:
         msg, code = err
         return jsonify({"error": msg}), code
 
-    upgrade = request.headers.get('Upgrade', '')
-    ws_key = request.headers.get('Sec-WebSocket-Key', '')
-    if upgrade.lower() != 'websocket' or not ws_key:
-        return jsonify({"error": "WebSocket upgrade required"}), 426
-
-    sock = request.environ.get('werkzeug.socket') or request.environ.get('gunicorn.socket')
-    if sock is None:
-        return jsonify({"error": "WebSocket transport unavailable"}), 501
-
     canonical_uuid = vm_data.get('uuid') or vm_uuid
     if not VM_UUID_RE.match(canonical_uuid):
         return jsonify({"error": "Invalid VM UUID"}), 400
 
+    sock, ws_err = accept_ws_connection(request)
+    if ws_err is not None:
+        body, code = ws_err
+        return (jsonify(body), code) if body else Response('', status=code)
+
     hex_id = canonical_uuid[3:] if canonical_uuid.startswith('vm-') else canonical_uuid
     uds_path = f"/tmp/cryo-{hex_id}_22.sock"
-
-    accept_val = build_ws_accept(ws_key)
-    handshake = (
-        "HTTP/1.1 101 Switching Protocols\r\n"
-        "Upgrade: websocket\r\n"
-        "Connection: Upgrade\r\n"
-        f"Sec-WebSocket-Accept: {accept_val}\r\n\r\n"
-    ).encode('ascii')
-
     session_name = request.args.get('session', 'main')
     try:
-        sock.sendall(handshake)
         bridge_websocket_to_pty(sock, uds_path, key_path=SSH_KEY_PATH, session_name=session_name)
     finally:
-        for fn in (lambda: sock.shutdown(socket.SHUT_RDWR), sock.close):
-            try:
-                fn()
-            except OSError:
-                pass
+        close_ws_socket(sock)
 
     return Response('', status=204)
 
@@ -697,6 +687,52 @@ def proxy_api(path):
         )
     except requests.exceptions.RequestException as e:
         return jsonify({"error": "C++ backend unavailable", "details": str(e)}), 502
+
+class _UnixHTTPConnection(http.client.HTTPConnection):
+    """HTTP/1.1 client over a local Unix domain socket (used to proxy /vm/<hex>/ to Ghost Proxy)."""
+    def __init__(self, uds_path, timeout=30):
+        super().__init__("localhost", timeout=timeout)
+        self.uds_path = uds_path
+
+    def connect(self):
+        sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        sock.settimeout(self.timeout)
+        sock.connect(self.uds_path)
+        self.sock = sock
+
+
+@app.route('/vm/<hex_id>', methods=['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'])
+@app.route('/vm/<hex_id>/', methods=['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'])
+@app.route('/vm/<hex_id>/<path:subpath>', methods=['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'])
+def proxy_vm_http(hex_id, subpath=""):
+    """Forward `/vm/<hex>/...` HTTP requests directly to the VM's port-80 Ghost Proxy UDS."""
+    if not re.fullmatch(r'[a-f0-9]{8}', hex_id or ''):
+        return jsonify({"error": "Invalid VM ID"}), 400
+    uds_path = f"/tmp/cryo-{hex_id}_80.sock"
+    if not os.path.exists(uds_path):
+        return jsonify({"error": "VM HTTP (port 80) proxy is not active"}), 502
+
+    target = f"/{subpath}" if subpath else "/"
+    if request.query_string:
+        target = f"{target}?{request.query_string.decode('utf-8', errors='replace')}"
+
+    hop_by_hop = {'connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization', 'te', 'trailers', 'transfer-encoding', 'upgrade', 'content-length', 'host'}
+    fwd_headers = {k: v for k, v in request.headers if k.lower() not in hop_by_hop}
+    fwd_headers['Host'] = request.host
+    fwd_headers['Connection'] = 'close'
+
+    conn = _UnixHTTPConnection(uds_path, timeout=30)
+    try:
+        conn.request(request.method, target, body=request.get_data(), headers=fwd_headers)
+        resp = conn.getresponse()
+        body = resp.read()
+        resp_headers = [(k, v) for k, v in resp.getheaders() if k.lower() not in hop_by_hop and k.lower() != 'content-encoding']
+        return Response(body, status=resp.status, headers=resp_headers)
+    except Exception as e:
+        return jsonify({"error": "Failed to reach VM HTTP service", "details": str(e)}), 502
+    finally:
+        conn.close()
+
 
 if __name__ == '__main__':
     host = os.environ.get('CRYOSPAWN_FRONTEND_HOST', '0.0.0.0').strip() or '0.0.0.0'

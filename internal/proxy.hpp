@@ -1,3 +1,8 @@
+// internal/proxy.hpp
+// High-concurrency epoll + EPOLLEXCLUSIVE Ghost Proxy engine (UDS & TCP).
+// Listens on per-VM Unix/TCP sockets, auto-wakes hibernated VMs via a single-flight
+// waiting room, and relays bidirectional traffic using non-blocking epoll workers.
+// Used by server.hpp and orchestrator.hpp.
 #pragma once
 #include <algorithm>
 #include <arpa/inet.h>
@@ -53,6 +58,7 @@ inline int64_t now_steady_ms() {
     ).count();
 }
 
+// Records recent proxy activity for `vm_id` so the idle-hibernation timer resets.
 inline void touch_vm_activity(int vm_id) {
     if (vm_id < 0) return;
     int64_t now = now_epoch_sec();
@@ -60,6 +66,7 @@ inline void touch_vm_activity(int vm_id) {
     vm_last_activity_epoch[vm_id] = now;
 }
 
+// Returns {active_connection_count, last_activity_epoch} for `vm_id`. Used by orchestrator.hpp.
 inline std::pair<int, int64_t> get_vm_proxy_activity(int vm_id) {
     std::lock_guard<std::mutex> lock(vm_activity_mutex);
     int conns = 0;
@@ -71,6 +78,7 @@ inline std::pair<int, int64_t> get_vm_proxy_activity(int vm_id) {
     return {conns, last};
 }
 
+// RAII guard that tracks active proxy connections per VM and globally.
 struct ProxyConnGuard {
     int vm_id;
     explicit ProxyConnGuard(int id) : vm_id(id) {
@@ -187,6 +195,7 @@ struct EpollWorker {
     std::unordered_map<int, std::shared_ptr<ConnState>> fd_map;
 };
 
+// Multi-worker epoll + EPOLLEXCLUSIVE relay engine with a single-flight wake waiting room.
 class EpollProxyEngine {
 public:
     static EpollProxyEngine& instance() {
@@ -217,6 +226,7 @@ public:
         });
     }
 
+    // Adds a listening socket (`ctx->server_fd`) to every worker's epoll with EPOLLEXCLUSIVE.
     void register_listener(const std::shared_ptr<ListenerCtx>& ctx) {
         ensure_started();
         set_nonblocking(ctx->server_fd);
@@ -233,6 +243,7 @@ public:
         }
     }
 
+    // Removes `server_fd` from all epoll workers and stops accepting new connections on it.
     void unregister_listener(int server_fd) {
         std::shared_ptr<ListenerCtx> ctx;
         {
@@ -309,6 +320,8 @@ private:
 
     // Single-Flight Waiting Room: 100 simultaneous requests to a sleeping VM
     // share one wake_fn() call and one readiness probe, then connect together.
+    // Queues a newly accepted client into a single-flight wake group so concurrent requests
+    // to a sleeping VM trigger only one wake_fn() call and share readiness probing.
     void enqueue_wake_flight(
         int client_fd,
         int worker_idx,
@@ -425,6 +438,8 @@ private:
         }
     }
 
+    // Accepts all pending client connections on `listen_fd` and either wakes a sleeping VM
+    // or connects directly to a running VM's IP:port.
     void accept_on_listener(EpollWorker* w, int listen_fd) {
         auto ctx = get_listener(listen_fd);
         if (!ctx || ctx->stopped.load(std::memory_order_acquire)) return;
@@ -574,6 +589,7 @@ private:
         return true;
     }
 
+    // Handles epoll read/write/half-close events for both client and VM sockets.
     void handle_conn_event(EpollWorker* w, int fd, uint32_t kind, uint32_t events) {
         auto it = w->fd_map.find(fd);
         if (it == w->fd_map.end()) return;
@@ -679,6 +695,7 @@ private:
         arm_relay_events(w, conn);
     }
 
+    // Main event loop for one epoll worker: dispatches accept, relay, ready-queue, and idle-timeout events.
     void worker_loop(EpollWorker* w) {
         constexpr int MAX_EVENTS = 128;
         epoll_event events[MAX_EVENTS];

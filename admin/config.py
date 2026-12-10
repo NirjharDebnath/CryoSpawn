@@ -11,6 +11,7 @@ ROOT_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 
 
 def load_dotenv() -> None:
+    """Load key=value pairs from `.env` into os.environ without overwriting existing variables."""
     env_path = os.path.join(ROOT_DIR, ".env")
     if not os.path.isfile(env_path):
         return
@@ -195,6 +196,7 @@ def daemon_headers() -> dict:
 
 
 def admin_required(fn):
+    """Decorator that rejects unauthenticated admin API requests with HTTP 401."""
     @wraps(fn)
     def wrapper(*args, **kwargs):
         if not session.get("admin_authenticated"):

@@ -1,3 +1,6 @@
+// internal/main.cpp
+// Entrypoint for the CryoSpawn C++17 Firecracker orchestrator daemon.
+// Loads config, reconciles VM state via VMManager, registers HTTP routes, and starts the REST server.
 #include <iostream>
 #include <filesystem>
 #include <thread>
@@ -6,6 +9,7 @@
 
 static httplib::Server* global_svr = nullptr;
 
+// Handles SIGINT/SIGTERM to stop the HTTP server cleanly without killing child Firecracker VMs.
 void signal_handler(int sig) {
     std::cout << "\n[*] CryoSpawn Daemon stopping (Signal " << sig << ")...\n";
     if (global_svr) {
@@ -13,6 +17,7 @@ void signal_handler(int sig) {
     }
 }
 
+// Parses CLI flags (--kernel, --rootfs, --host, --port), initializes VMManager, and starts listening.
 int main(int argc, char* argv[]) {
     // Ignore SIGPIPE to prevent unexpected client disconnects from terminating the daemon
     signal(SIGPIPE, SIG_IGN);

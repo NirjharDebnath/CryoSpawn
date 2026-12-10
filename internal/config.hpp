@@ -1,3 +1,6 @@
+// internal/config.hpp
+// Configuration, path resolution, .env loading, and crypto helpers for the C++ daemon.
+// Used by main.cpp, orchestrator.hpp, database.hpp, and server.hpp.
 #pragma once
 #include <string>
 #include <filesystem>
@@ -38,6 +41,8 @@ namespace config {
     
     inline const std::string BASE_PATH = get_base_path();
 
+    // Reads a single-line active image name from `.active_kernel` or `.active_rootfs`,
+    // ignoring unsafe path characters. Used by get_kernel_path() and get_rootfs_path().
     inline std::string read_active_marker(const std::string& dir, const std::string& marker_name) {
         std::ifstream f(dir + "/" + marker_name);
         if (!f.is_open()) return "";
@@ -56,6 +61,7 @@ namespace config {
         return "";
     }
 
+    // Returns the kernel image path (env override -> active marker -> default). Used by main.cpp.
     inline std::string get_kernel_path() {
         const char* env = std::getenv("CRYOSPAWN_KERNEL_PATH");
         if (env && std::strlen(env) > 0) return std::string(env);
@@ -64,6 +70,7 @@ namespace config {
         return BASE_PATH + "/vmlinux/ubuntu-vmlinux.bin";
     }
 
+    // Returns the base rootfs image path (env override -> active marker -> default). Used by main.cpp.
     inline std::string get_rootfs_path() {
         const char* env = std::getenv("CRYOSPAWN_ROOTFS_PATH");
         if (env && std::strlen(env) > 0) return std::string(env);
@@ -72,12 +79,14 @@ namespace config {
         return BASE_PATH + "/rootfs/ubuntu-rootfs.ext4";
     }
 
+    // Returns the SQLite database file path. Used by database.hpp and main.cpp.
     inline std::string get_db_path() {
         const char* env = std::getenv("CRYOSPAWN_DB_PATH");
         if (env && std::strlen(env) > 0) return std::string(env);
         return BASE_PATH + "/cryospawn.db";
     }
 
+    // Returns the HTTP port the C++ daemon listens on (default 9090). Used by main.cpp.
     inline int get_backend_port() {
         const char* env = std::getenv("CRYOSPAWN_BACKEND_PORT");
         if (env && std::strlen(env) > 0) {
@@ -86,6 +95,7 @@ namespace config {
         return 9090;
     }
 
+    // Returns the bind IP for the C++ daemon (default 127.0.0.1). Used by main.cpp.
     inline std::string get_backend_host() {
         const char* env = std::getenv("CRYOSPAWN_BACKEND_HOST");
         if (env && std::strlen(env) > 0) {
@@ -94,6 +104,7 @@ namespace config {
         return "127.0.0.1";
     }
 
+    // Sets file permissions and matches the project directory's group so non-root services can read/write.
     inline void apply_project_group_perms(const std::string& file_path, mode_t mode) {
         if (geteuid() == 0) {
             struct stat st{};
@@ -104,6 +115,7 @@ namespace config {
         chmod(file_path.c_str(), mode);
     }
 
+    // Loads key=value pairs from `.env` into process environment without overwriting existing vars.
     inline void load_dotenv() {
         std::ifstream f(BASE_PATH + "/.env");
         if (!f.is_open()) return;
@@ -126,6 +138,7 @@ namespace config {
         }
     }
 
+    // Generates a random hex string of `bytes` length. Used by get_internal_secret().
     inline std::string generate_hex_secret(size_t bytes = 32) {
         static constexpr char hex[] = "0123456789abcdef";
         std::random_device rd;
@@ -139,6 +152,8 @@ namespace config {
         return out;
     }
 
+    // Returns the shared internal API secret, generating and saving it to `.env` if missing.
+    // Used by server.hpp to authenticate requests from the frontend and admin panel.
     inline std::string get_internal_secret() {
         load_dotenv();
         const char* env = std::getenv("CRYOSPAWN_INTERNAL_SECRET");
@@ -156,6 +171,7 @@ namespace config {
         return sec;
     }
 
+    // Computes a lowercase SHA-256 hex digest of `input`. Used for token/secret hashing.
     inline std::string sha256_hex(const std::string& input) {
         static constexpr uint32_t K[64] = {
             0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,

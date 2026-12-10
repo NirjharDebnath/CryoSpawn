@@ -1,3 +1,7 @@
+// internal/orchestrator.hpp
+// Core Firecracker MicroVM orchestrator (`VMManager`): handles VM provisioning, cold boot,
+// snapshot hibernation, sub-10ms warm resume, TAP networking, volumes, peering, and cron/idle scheduling.
+// Used by main.cpp and server.hpp.
 #pragma once
 #include <iostream>
 #include <string>
@@ -28,6 +32,7 @@
 
 namespace fs = std::filesystem;
 
+// In-memory representation of a CryoSpawn MicroVM and its runtime/network/schedule metadata.
 struct MicroVM {
     int owner_id = 1;
     std::string uuid;
@@ -90,6 +95,7 @@ private:
         return id;
     }
 
+    // Forks and executes an external binary (e.g., mkfs.ext4, truncate, resize2fs) and returns its exit code.
     static int run_exec(const std::vector<std::string>& args, bool silence_output = false) {
         if (args.empty()) return -1;
         pid_t pid = fork();
@@ -118,6 +124,7 @@ private:
     }
 
     // Polls for Firecracker's API socket up to 1.5s, exiting early if the child process dies.
+    // Polls up to 1.5s for a Firecracker API Unix socket to appear, failing fast if `pid` exits.
     static bool wait_for_socket(const std::string& socket_path, pid_t pid) {
         for (int i = 0; i < 750; ++i) {
             if (access(socket_path.c_str(), F_OK) == 0) return true;
@@ -316,6 +323,7 @@ public:
             vms[id].status = status;
             if (status == "stopped" || status == "hibernated") {
                 vms[id].pid = 0;
+                db.update_pid(id, 0);
             }
         }
         db.update_status(id, status);
@@ -364,6 +372,7 @@ public:
         db.cleanup_orphaned_links();
     }
 
+    // Reloads VMs, TAPs, volumes, and links from SQLite at daemon startup; adopts live PIDs and preserves hibernated VMs.
     void reconcile_state() {
         std::cout << "[*] Reconciling state from database...\n";
         std::unordered_set<std::string> active_taps;
@@ -704,6 +713,7 @@ public:
     }
 
     // Provisions slot, IP, UUID, TAP, and saves metadata in SQLite
+    // Allocates a free slot/IP, clones a sparse rootfs, creates its TAP device, boots Firecracker, and saves to SQLite.
     MicroVM create_vm(int vcpus, int mem_mib, bool expose_ssh, bool expose_http, bool expose_https, const std::string& project, int rootfs_gb, const std::string& name, int owner_id = 1, bool allow_interproject_routing = false) {
         std::lock_guard<std::mutex> lock(mtx);
         int slot = db.get_next_free_slot();
@@ -772,6 +782,7 @@ public:
                         it->second.status = "stopped";
                         if (pid > 0) pid_to_slot.erase(pid);
                         db.update_status(id, "stopped");
+                db.update_pid(id, 0);
                     }
                 }
                 if (pid > 0) {
@@ -937,6 +948,7 @@ public:
             vms[id] = old_vm;
             pid_to_slot[pid] = id;
             db.update_status(id, "booting");
+            db.update_pid(id, pid);
         }
 
         return configure_and_start(id, kernel, rootfs, false);
@@ -975,6 +987,7 @@ public:
         cleanup_vm_resources(vm_copy, peer_taps);
     }
 
+    // Pauses VM `id`, writes Firecracker state/memory snapshots to disk, kills the VM process, and registers wake-on-packet.
     bool hibernate_vm(int id) {
         std::string vm_uuid;
         std::string socket_path;
@@ -1006,6 +1019,7 @@ public:
             vms[id].pid = 0;
             guest_ip = vms[id].ip;
             db.update_status(id, "hibernated");
+            db.update_pid(id, 0);
         }
         wake_listener_.add_hibernated_ip(guest_ip);
         
@@ -1020,6 +1034,8 @@ public:
             std::lock_guard<std::mutex> lock(mtx);
             pid_to_slot.erase(pid);
         }
+        // Punch holes in all-zero 4KB pages of _mem.ram to reclaim disk space while keeping wake instant
+        run_exec({"fallocate", "-d", mem_path}, true);
         return true;
     }
 
@@ -1068,6 +1084,7 @@ public:
             std::lock_guard<std::mutex> lock(mtx);
             vms[id].pid = pid;
             pid_to_slot[pid] = id;
+            db.update_pid(id, pid);
         }
 
         auto fail_wake = [&]() {
@@ -1087,6 +1104,7 @@ public:
                     vms[id].status = "stopped";
                 }
                 db.update_status(id, "stopped");
+                db.update_pid(id, 0);
             }
             return false;
         };
@@ -1175,6 +1193,7 @@ public:
     }
 
     // Unified launcher: resumes snapshot if hibernated, or boots cleanly if stopped
+    // Resumes a hibernated VM from its snapshot (or cold-boots a stopped VM) and updates SQLite + wake listener.
     bool start_or_resume_vm(int id, const std::string& kernel, const std::string& rootfs) {
         MicroVM vm;
         {

@@ -13,6 +13,7 @@ import signal
 import socket
 import struct
 import termios
+import time
 
 WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 
@@ -25,8 +26,43 @@ OPCODE_PONG = 0xA
 
 
 def build_ws_accept(key: str) -> str:
+    """Compute the RFC 6455 Sec-WebSocket-Accept header value."""
     digest = hashlib.sha1((key.strip() + WS_GUID).encode("utf-8")).digest()
     return base64.b64encode(digest).decode("ascii")
+
+
+def accept_ws_connection(req):
+    """Validate and complete a Flask/Werkzeug WebSocket upgrade; returns (sock, None) or (None, (err_dict, code))."""
+    upgrade = req.headers.get("Upgrade", "")
+    ws_key = req.headers.get("Sec-WebSocket-Key", "")
+    if upgrade.lower() != "websocket" or not ws_key:
+        return None, ({"error": "WebSocket upgrade required"}, 426)
+    sock = req.environ.get("werkzeug.socket") or req.environ.get("gunicorn.socket")
+    if sock is None:
+        return None, ({"error": "WebSocket transport unavailable"}, 501)
+    handshake = (
+        "HTTP/1.1 101 Switching Protocols\r\n"
+        "Upgrade: websocket\r\n"
+        "Connection: Upgrade\r\n"
+        f"Sec-WebSocket-Accept: {build_ws_accept(ws_key)}\r\n\r\n"
+    ).encode("ascii")
+    try:
+        sock.sendall(handshake)
+    except OSError:
+        close_ws_socket(sock)
+        return None, (None, 204)
+    return sock, None
+
+
+def close_ws_socket(sock) -> None:
+    """Shut down and close a raw WebSocket socket cleanly."""
+    if sock is None:
+        return
+    for fn in (lambda: sock.shutdown(socket.SHUT_RDWR), sock.close):
+        try:
+            fn()
+        except OSError:
+            pass
 
 
 def send_ws_frame(sock: socket.socket, opcode: int, payload: bytes) -> None:
@@ -139,6 +175,18 @@ def spawn_ssh_pty(uds_path: str, key_path: str = "", rows: int = 24, cols: int =
 
 def bridge_websocket_to_pty(sock: socket.socket, uds_path: str, key_path: str = "", session_name: str = "main") -> None:
     """Bridge an accepted RFC 6455 WebSocket connection to an SSH PTY session."""
+    for _ in range(30):
+        if os.path.exists(uds_path):
+            break
+        time.sleep(0.1)
+    if not os.path.exists(uds_path):
+        try:
+            send_ws_text(sock, f"\r\n\x1b[31m[-] Console socket unavailable ({os.path.basename(uds_path)}). Ensure SSH (Port 22) is enabled and daemon is running.\x1b[0m\r\n")
+            send_ws_frame(sock, OPCODE_CLOSE, b"")
+        except OSError:
+            pass
+        return
+
     pid, master_fd = spawn_ssh_pty(uds_path, key_path=key_path, session_name=session_name)
     sock.setblocking(True)
 
@@ -199,6 +247,10 @@ def bridge_websocket_to_pty(sock: socket.socket, uds_path: str, key_path: str = 
     except (EOFError, OSError, ValueError):
         pass
     finally:
+        try:
+            send_ws_frame(sock, OPCODE_CLOSE, b"")
+        except OSError:
+            pass
         try:
             os.close(master_fd)
         except OSError:

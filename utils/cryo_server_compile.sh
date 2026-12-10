@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# CryoSpawn C++ Daemon Compiler
+# Compiles internal/main.cpp into internal/cryospawn (-std=c++17, -pthread, -lsqlite3).
+# Pass --run / -r to immediately launch the daemon with sudo.
+
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 

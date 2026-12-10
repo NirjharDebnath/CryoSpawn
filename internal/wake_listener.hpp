@@ -1,3 +1,7 @@
+// internal/wake_listener.hpp
+// Zero-dependency AF_PACKET wake-on-packet listener.
+// Watches IPv4 packets on the host for traffic targeting hibernated VM IPs and triggers wake callbacks.
+// Used by orchestrator.hpp to wake sleeping VMs when another VM pings or connects to them.
 #pragma once
 #include <atomic>
 #include <cstring>
@@ -32,6 +36,7 @@ private:
 public:
     ~WakeOnPacketListener() { stop(); }
 
+    // Registers a hibernated VM's IPv4 address so incoming packets to it trigger a wake callback.
     void add_hibernated_ip(const std::string& ip) {
         struct in_addr a{};
         if (ip.empty() || inet_pton(AF_INET, ip.c_str(), &a) != 1) return;
@@ -40,6 +45,7 @@ public:
         waking_ips_.erase(a.s_addr);
     }
 
+    // Unregisters a VM's IPv4 address once it wakes up or is deleted.
     void remove_hibernated_ip(const std::string& ip) {
         struct in_addr a{};
         if (ip.empty() || inet_pton(AF_INET, ip.c_str(), &a) != 1) return;
@@ -48,6 +54,7 @@ public:
         waking_ips_.erase(a.s_addr);
     }
 
+    // Opens a raw AF_PACKET socket (root-only) and spawns a background thread calling `cb(src_ip, dst_ip)` on hits.
     bool start(PacketCallback cb) {
         if (geteuid() != 0) return false;
         cb_ = std::move(cb);
@@ -107,6 +114,7 @@ public:
         return true;
     }
 
+    // Signals the listener thread to stop, closes the raw socket, and joins the worker thread.
     void stop() {
         stop_.store(true);
         if (fd_ >= 0) {

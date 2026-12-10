@@ -1,3 +1,6 @@
+// internal/network.hpp
+// Linux TAP interface, iptables Zero-Trust firewall, NAT, and inter-VM L3 peering helpers.
+// Used by orchestrator.hpp when creating/destroying VMs, linking projects, and reconciling state.
 #pragma once
 #include <string>
 #include <iostream>
@@ -9,10 +12,13 @@
 #include <sys/wait.h>
 #include <fcntl.h>
 
+// Returns true when the daemon is running as root (UID 0), required for TAPs and iptables.
 inline bool is_running_as_root() {
     return (geteuid() == 0);
 }
 
+// Forks and runs a networking CLI command (`ip`, `iptables`, `sysctl`) with stdout/stderr silenced.
+// Returns the child exit code, or -1 on fork/wait failure.
 inline int run_net_exec(const std::vector<std::string>& args) {
     if (args.empty()) return -1;
     pid_t pid = fork();
@@ -36,6 +42,7 @@ inline int run_net_exec(const std::vector<std::string>& args) {
     return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
 }
 
+// Checks an iptables rule with `-C` and appends it with `-A` only if missing.
 inline void run_idempotent_rule(const std::vector<std::string>& rule_args) {
     if (!is_running_as_root()) return;
     std::vector<std::string> check_cmd = {"iptables", "-C"};
@@ -47,6 +54,8 @@ inline void run_idempotent_rule(const std::vector<std::string>& rule_args) {
     }
 }
 
+// Installs global IPv4 forwarding, internet NAT, and Zero-Trust isolation rules for `cryo+` TAPs.
+// Blocks VMs from reaching the host's private LAN or each other unless explicitly linked.
 inline void init_cryo_firewall_baseline(const std::string& out_iface) {
     if (!is_running_as_root()) {
         std::cout << "[!] CryoSpawn is running without root privileges (UID " << geteuid() 
@@ -82,6 +91,7 @@ inline void init_cryo_firewall_baseline(const std::string& out_iface) {
     run_idempotent_rule({"INPUT", "-i", "cryo+", "-j", "REJECT", "--reject-with", "icmp-port-unreachable"});
 }
 
+// Detects the host's default outbound network interface (e.g., eth0, wlan0) for NAT masquerading.
 inline std::string get_default_interface() {
     std::array<char, 128> buffer; std::string result;
     FILE* pipe = popen("ip route show default 2>/dev/null | awk '{print $5}'", "r");
@@ -103,6 +113,7 @@ inline std::string get_default_interface() {
     return result;
 }
 
+// Creates and brings up a /30 TAP interface (`tap_name`) with `host_ip` and allows outbound NAT via `out_iface`.
 inline bool setup_cryo_network(const std::string& tap_name, const std::string& host_ip, const std::string& out_iface) {
     if (!is_running_as_root()) return false;
     std::cout << "[*] Configuring network on " << tap_name << (out_iface.empty() ? "" : (" (NAT out via " + out_iface + ")")) << "...\n";
@@ -116,6 +127,7 @@ inline bool setup_cryo_network(const std::string& tap_name, const std::string& h
     return true;
 }
 
+// Removes iptables forwarding rules for `tap_name` and deletes the TAP interface.
 inline void teardown_cryo_network(const std::string& tap_name, const std::string& out_iface = "") {
     if (!is_running_as_root()) return;
     std::cout << "[*] Tearing down network " << tap_name << "...\n";
@@ -128,6 +140,8 @@ inline void teardown_cryo_network(const std::string& tap_name, const std::string
     run_net_exec({"ip", "tuntap", "del", tap_name, "mode", "tap"});
 }
 
+// Tears down any `cryo-*` TAP devices on the host that are no longer in `active_tap_names`.
+// Used at startup in orchestrator.hpp and via `/api/cleanup` in server.hpp.
 inline void cleanup_orphaned_taps(const std::unordered_set<std::string>& active_tap_names) {
     if (!is_running_as_root()) return;
     FILE* pipe = popen("ip -o link show 2>/dev/null | awk -F': ' '{print $2}' | grep '^cryo-'", "r");
@@ -149,6 +163,7 @@ inline void cleanup_orphaned_taps(const std::unordered_set<std::string>& active_
     }
 }
 
+// Returns the host's primary IPv4 address on `iface`, or 127.0.0.1 as fallback.
 inline std::string get_lan_ip(const std::string& iface) {
     if (iface.empty()) return "127.0.0.1";
     std::array<char, 128> buffer; std::string result;
@@ -161,16 +176,19 @@ inline std::string get_lan_ip(const std::string& iface) {
     return result.empty() ? "127.0.0.1" : result;
 }
 
+// Adds an iptables DNAT rule forwarding `host_port` on `out_iface` to `vm_ip:vm_port`.
 inline void expose_vm_port(const std::string& out_iface, int host_port, const std::string& vm_ip, int vm_port) {
     if (!is_running_as_root() || out_iface.empty() || host_port <= 0 || host_port > 65535 || vm_port <= 0 || vm_port > 65535) return;
     run_net_exec({"iptables", "-t", "nat", "-A", "PREROUTING", "-i", out_iface, "-p", "tcp", "--dport", std::to_string(host_port), "-j", "DNAT", "--to-destination", vm_ip + ":" + std::to_string(vm_port)});
 }
 
+// Removes the iptables DNAT rule for `host_port` -> `vm_ip:vm_port`.
 inline void unexpose_vm_port(const std::string& out_iface, int host_port, const std::string& vm_ip, int vm_port) {
     if (!is_running_as_root() || out_iface.empty() || host_port <= 0 || host_port > 65535 || vm_port <= 0 || vm_port > 65535) return;
     run_net_exec({"iptables", "-t", "nat", "-D", "PREROUTING", "-i", out_iface, "-p", "tcp", "--dport", std::to_string(host_port), "-j", "DNAT", "--to-destination", vm_ip + ":" + std::to_string(vm_port)});
 }
 
+// Enables bidirectional L3 routing and SNAT masquerading between two VM TAP interfaces (`tap1`, `tap2`).
 inline void link_taps(const std::string& tap1, const std::string& tap2) {
     if (!is_running_as_root()) return;
     std::cout << "[*] Bridging network: " << tap1 << " <---> " << tap2 << "\n";
@@ -188,6 +206,7 @@ inline void link_taps(const std::string& tap1, const std::string& tap2) {
         run_net_exec({"iptables", "-t", "nat", "-I", "POSTROUTING", "1", "-s", "172.16.0.0/16", "-o", tap1, "-j", "MASQUERADE"});
 }
 
+// Removes the bidirectional FORWARD and MASQUERADE rules linking `tap1` and `tap2`.
 inline void unlink_taps(const std::string& tap1, const std::string& tap2) {
     if (!is_running_as_root()) return;
     std::cout << "[*] Severing network: " << tap1 << " -X- " << tap2 << "\n";

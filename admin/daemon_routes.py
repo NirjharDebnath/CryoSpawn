@@ -28,7 +28,7 @@ from admin.config import (
     get_kernel_path,
     get_ssh_key_path,
 )
-from frontend.ws_console import bridge_websocket_to_pty, build_ws_accept
+from frontend.ws_console import accept_ws_connection, bridge_websocket_to_pty, close_ws_socket
 
 daemon_bp = Blueprint("admin_daemon", __name__)
 
@@ -201,6 +201,7 @@ def _find_frontend_pids() -> list:
 @daemon_bp.route("/api/admin/daemon/status", methods=["GET"])
 @admin_required
 def daemon_status():
+    """Return live status, PID, port, and active kernel/rootfs info for the C++ daemon."""
     pid = find_daemon_pid()
     http_alive = is_daemon_http_alive()
     return jsonify({
@@ -221,6 +222,7 @@ def daemon_status():
 @daemon_bp.route("/api/admin/daemon/start", methods=["POST"])
 @admin_required
 def daemon_start():
+    """Start the C++ daemon via systemd (if installed) or as a detached background process."""
     _reap_zombies()
     existing_pid = find_daemon_pid()
     if existing_pid or is_daemon_http_alive():
@@ -309,6 +311,7 @@ def daemon_start():
 @daemon_bp.route("/api/admin/daemon/stop", methods=["POST"])
 @admin_required
 def daemon_stop():
+    """Stop the C++ daemon via systemd or SIGTERM/SIGKILL."""
     if os.geteuid() == 0 and _systemd_unit_exists("cryospawn-daemon"):
         ok, err = _systemctl("stop", "cryospawn-daemon")
         if not ok:
@@ -354,6 +357,7 @@ def daemon_stop():
 @daemon_bp.route("/api/admin/daemon/restart", methods=["POST"])
 @admin_required
 def daemon_restart():
+    """Restart the C++ daemon via systemd (preserving running VMs when KillMode=process) or stop+start."""
     if os.geteuid() == 0 and _systemd_unit_exists("cryospawn-daemon"):
         ok, err = _systemctl("restart", "cryospawn-daemon")
         if not ok:
@@ -372,6 +376,7 @@ def daemon_restart():
 @daemon_bp.route("/api/admin/frontend/status", methods=["GET"])
 @admin_required
 def frontend_status():
+    """Return running status, PID, port, and systemd mode for the tenant web frontend."""
     use_systemd = _systemd_unit_exists("cryospawn-frontend")
     systemd_active = False
     if use_systemd:
@@ -566,6 +571,7 @@ def host_telemetry():
 @daemon_bp.route("/api/admin/emergency/hibernate-all", methods=["POST"])
 @admin_required
 def emergency_hibernate_all():
+    """Hibernate every currently running MicroVM across all tenant accounts."""
     try:
         r = requests.get(f"{get_backend_url()}/api/vms?all=true", headers=daemon_headers(), timeout=5)
         if r.status_code != 200:
@@ -593,6 +599,7 @@ def emergency_hibernate_all():
 @daemon_bp.route("/api/admin/emergency/delete-all-vms", methods=["POST"])
 @admin_required
 def emergency_delete_all_vms():
+    """Permanently terminate and delete every MicroVM across all tenant accounts."""
     try:
         r = requests.get(f"{get_backend_url()}/api/vms?all=true", headers=daemon_headers(), timeout=5)
         if r.status_code != 200:
@@ -819,34 +826,21 @@ def proxy_daemon_api(path):
 @daemon_bp.route("/ws/admin/console/<vm_uuid>", websocket=True)
 @daemon_bp.route("/ws/admin/console/<vm_uuid>", websocket=False)
 def ws_admin_vm_console(vm_uuid):
+    """Upgrade an admin WebSocket connection and bridge it to the VM's SSH PTY."""
     if not session.get("admin_authenticated"):
         return jsonify({"error": "Unauthorized"}), 401
     if not VM_UUID_RE.match(vm_uuid):
         return jsonify({"error": "Invalid VM UUID"}), 400
-    upgrade = request.headers.get("Upgrade", "")
-    ws_key = request.headers.get("Sec-WebSocket-Key", "")
-    if upgrade.lower() != "websocket" or not ws_key:
-        return jsonify({"error": "WebSocket upgrade required"}), 426
-    sock = request.environ.get("werkzeug.socket") or request.environ.get("gunicorn.socket")
-    if sock is None:
-        return jsonify({"error": "WebSocket transport unavailable"}), 501
+    sock, ws_err = accept_ws_connection(request)
+    if ws_err is not None:
+        body, code = ws_err
+        return (jsonify(body), code) if body else Response("", status=code)
 
     hex_id = vm_uuid[3:] if vm_uuid.startswith("vm-") else vm_uuid
     uds_path = f"/tmp/cryo-{hex_id}_22.sock"
-    handshake = (
-        "HTTP/1.1 101 Switching Protocols\r\n"
-        "Upgrade: websocket\r\n"
-        "Connection: Upgrade\r\n"
-        f"Sec-WebSocket-Accept: {build_ws_accept(ws_key)}\r\n\r\n"
-    ).encode("ascii")
     session_name = request.args.get("session", "main")
     try:
-        sock.sendall(handshake)
         bridge_websocket_to_pty(sock, uds_path, key_path=get_ssh_key_path(), session_name=session_name)
     finally:
-        for fn in (lambda: sock.shutdown(socket.SHUT_RDWR), sock.close):
-            try:
-                fn()
-            except OSError:
-                pass
+        close_ws_socket(sock)
     return Response("", status=204)

@@ -1,3 +1,7 @@
+// internal/database.hpp
+// Thread-safe SQLite persistence layer (WAL mode) for CryoSpawn.
+// Stores VMs, elastic volumes, inter-VM network links, peering tokens, and settings.
+// Used by orchestrator.hpp and server.hpp; shared with Python admin/frontend via cryospawn.db.
 #pragma once
 #include <sqlite3.h>
 #include <string>
@@ -9,6 +13,7 @@
 #include <mutex>
 #include "config.hpp"
 
+// Thread-safe wrapper around sqlite3 with recursive locking and automatic schema migrations.
 class Database {
 private:
     sqlite3* db = nullptr;
@@ -146,6 +151,7 @@ public:
 
     struct LinkRow { int vm1_id; int vm2_id; };
 
+    // Returns all VMs visible to `user_id` (or every VM when `is_admin` is true). Used by orchestrator.hpp.
     std::vector<DBRow> get_all_vms(int user_id = 1, bool is_admin = true) {
         std::lock_guard<std::recursive_mutex> lock(db_mtx);
         std::vector<DBRow> rows;
@@ -194,6 +200,7 @@ public:
         return rows;
     }
 
+    // Finds the lowest unused VM slot ID (0, 1, 2...) for /30 subnet allocation. Used when creating a VM.
     int get_next_free_slot() {
         // Correctly finds slot 0 if available, then any gap, up to 16383
         const char* sql = "SELECT COALESCE("
@@ -208,6 +215,7 @@ public:
         return slot;
     }
 
+    // Inserts a newly provisioned MicroVM record into the `vms` table.
     void insert_vm(int slot, pid_t pid, const std::string& status, int vcpus, int mem,
                    const std::string& g_ip, const std::string& h_ip, const std::string& tap,
                    bool ssh, int port, const std::string& project, bool http_exposed, bool https_exposed, int rootfs_gb, const std::string& uuid, const std::string& name, int owner_id = 1, bool allow_interproject_routing = false, const std::string& mac = "") {
@@ -261,6 +269,7 @@ public:
         }
     }
 
+    // Saves the idle-timeout and cron wake/sleep schedule for VM `slot`.
     void update_vm_cron_schedule(int slot, int idle_timeout_mins, const std::string& wake_cron,
                                  const std::string& sleep_cron, int64_t next_wake_epoch, int64_t next_sleep_epoch,
                                  bool prevent_hibernation = false) {
@@ -466,10 +475,24 @@ public:
     }
 
     void update_status(int slot, const std::string& status) {
+        std::lock_guard<std::recursive_mutex> lock(db_mtx);
         const char* sql = "UPDATE vms SET status = ? WHERE slot_id = ?;";
         sqlite3_stmt* stmt;
         if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) == SQLITE_OK) {
             sqlite3_bind_text(stmt, 1, status.c_str(), -1, SQLITE_TRANSIENT);
+            sqlite3_bind_int(stmt, 2, slot);
+            sqlite3_step(stmt);
+            sqlite3_finalize(stmt);
+        }
+    }
+
+    // Persists the current Firecracker process PID (or 0 when stopped/hibernated) for VM `slot`.
+    void update_pid(int slot, pid_t pid) {
+        std::lock_guard<std::recursive_mutex> lock(db_mtx);
+        const char* sql = "UPDATE vms SET pid = ? WHERE slot_id = ?;";
+        sqlite3_stmt* stmt;
+        if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) == SQLITE_OK) {
+            sqlite3_bind_int(stmt, 1, static_cast<int>(pid));
             sqlite3_bind_int(stmt, 2, slot);
             sqlite3_step(stmt);
             sqlite3_finalize(stmt);
@@ -608,6 +631,7 @@ public:
         return deleted;
     }
 
+    // Links an elastic volume (`vol_id`) to a MicroVM (`vm_id`).
     void attach_volume(int vol_id, int vm_id) {
         std::lock_guard<std::recursive_mutex> lock(db_mtx);
         sqlite3_stmt* stmt;
@@ -619,6 +643,7 @@ public:
         }
     }
 
+    // Detaches an elastic volume (`vol_id`) from any VM (`attached_vm_id = -1`).
     void detach_volume(int vol_id) {
         std::lock_guard<std::recursive_mutex> lock(db_mtx);
         sqlite3_stmt* stmt;

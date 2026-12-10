@@ -785,6 +785,12 @@ void test_mac_address_and_port_toggle_stability() {
 
     // 2. Test database persistence and reconcile_state MAC preservation
     std::string test_db = "/tmp/test_cryospawn_mac_" + std::to_string(getpid()) + ".db";
+    std::string dummy_rootfs = config::BASE_PATH + "/instances/cryo-test0_rootfs.ext4";
+    std::filesystem::create_directories(config::BASE_PATH + "/instances");
+    {
+        std::ofstream rf(dummy_rootfs, std::ios::trunc);
+        rf << "dummy";
+    }
     unlink(test_db.c_str());
     {
         Database db(test_db);
@@ -806,6 +812,7 @@ void test_mac_address_and_port_toggle_stability() {
         auto vms_updated = db.get_all_vms(1, true);
         assert(vms_updated[0].mac == "06:00:AC:10:00:02");
     }
+    unlink(dummy_rootfs.c_str());
 
     // 3. Test REST API Port Toggling on authorized VM (regression test for SIGSEGV)
     int api_port = 29970 + (getpid() % 1000);

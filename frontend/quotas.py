@@ -15,6 +15,7 @@ DEFAULT_QUOTAS = {
 
 
 def _fix_perms(db_path: str) -> None:
+    """Ensure SQLite and WAL/SHM files stay group-writable for non-root frontend access."""
     for ext in ("", "-wal", "-shm"):
         p = db_path + ext
         if os.path.exists(p):
@@ -25,6 +26,7 @@ def _fix_perms(db_path: str) -> None:
 
 
 def ensure_quotas_table(conn: sqlite3.Connection) -> None:
+    """Create the single-row `quotas` table if missing and seed default limits."""
     c = conn.cursor()
     c.execute(
         """CREATE TABLE IF NOT EXISTS quotas (
@@ -52,6 +54,7 @@ def ensure_quotas_table(conn: sqlite3.Connection) -> None:
 
 
 def get_quotas(db_path: str) -> dict:
+    """Read current global storage and per-user VM limits from SQLite. Used by frontend and admin."""
     if not os.path.exists(db_path):
         return dict(DEFAULT_QUOTAS)
     conn = sqlite3.connect(db_path, timeout=10)
@@ -76,6 +79,7 @@ def get_quotas(db_path: str) -> dict:
 
 
 def update_quotas(db_path: str, payload: dict) -> dict:
+    """Validate and save updated quota limits from the Admin Overview form."""
     current = get_quotas(db_path)
     updated = {}
     for key in DEFAULT_QUOTAS:
@@ -194,6 +198,7 @@ def get_resource_summary(
 
 
 def check_vm_quota(db_path: str, root_dir: str, user_id: int, requested_rootfs_gb: int):
+    """Verify a new VM request fits within per-VM, per-user, and host-wide RootFS limits."""
     summary = get_resource_summary(db_path, root_dir, user_id=user_id)
     q = summary["quotas"]
     u = summary["usage"]
@@ -209,6 +214,7 @@ def check_vm_quota(db_path: str, root_dir: str, user_id: int, requested_rootfs_g
 
 
 def check_volume_quota(db_path: str, root_dir: str, requested_size_gb: int):
+    """Verify a new elastic volume fits within the global volumes hard limit."""
     summary = get_resource_summary(db_path, root_dir)
     q = summary["quotas"]
     u = summary["usage"]

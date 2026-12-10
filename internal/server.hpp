@@ -1,3 +1,7 @@
+// internal/server.hpp
+// REST API server routes (`register_routes`) and Ghost Proxy orchestration (`ServerContext`).
+// Exposes VM lifecycle, volumes, L3 peering, peering tokens, telemetry, and cleanup endpoints on 127.0.0.1:CRYOSPAWN_BACKEND_PORT.
+// Authenticated via X-Internal-Secret + X-User-ID / X-Role headers from frontend/app.py and admin/.
 #pragma once
 #include <iostream>
 #include <string>
@@ -12,6 +16,7 @@
 
 using json = nlohmann::json;
 
+// Shared state passed into all HTTP route handlers: wraps VMManager and active kernel/rootfs paths.
 struct ServerContext : public std::enable_shared_from_this<ServerContext> {
     VMManager& manager;
     std::string kernel_path;
@@ -31,6 +36,7 @@ struct ServerContext : public std::enable_shared_from_this<ServerContext> {
         return false;
     }
 
+    // Starts or stops UDS/TCP Ghost Proxies for `vm` based on its ssh_exposed, http_exposed, https_exposed flags.
     void sync_vm_proxies(const MicroVM& vm) {
         std::string hex = manager.get_hex(vm.uuid);
         std::string uds_ssh = "/tmp/cryo-" + hex + "_22.sock";
@@ -121,6 +127,7 @@ struct ServerContext : public std::enable_shared_from_this<ServerContext> {
     }
 };
 
+// Binds all REST API routes on `svr` and restores Ghost Proxies for all adopted/hibernated VMs. Used by main.cpp.
 inline void register_routes(httplib::Server& svr, VMManager& manager, const std::string& KERNEL_PATH = "", const std::string& ROOTFS_PATH = "") {
     auto ctx = std::make_shared<ServerContext>(manager, KERNEL_PATH, ROOTFS_PATH);
 

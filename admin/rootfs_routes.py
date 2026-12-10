@@ -31,7 +31,8 @@ from frontend.ws_console import (
     OPCODE_PING,
     OPCODE_PONG,
     OPCODE_TEXT,
-    build_ws_accept,
+    accept_ws_connection,
+    close_ws_socket,
     read_ws_frame,
     send_ws_frame,
     send_ws_text,
@@ -39,10 +40,6 @@ from frontend.ws_console import (
 )
 
 rootfs_bp = Blueprint("admin_rootfs", __name__)
-
-
-def _mount_dir() -> str:
-    return "/tmp/cryospawn_rootfs_mnt"
 
 
 def _resolve_image(name: str) -> str:
@@ -78,6 +75,7 @@ def _list_images() -> list:
 @rootfs_bp.route("/api/admin/kernel/list", methods=["GET"])
 @admin_required
 def kernel_list():
+    """List available Linux kernel binaries in `vmlinux/` and mark the active one."""
     kdir = get_kernel_dir()
     active_path = get_kernel_path()
     kernels = []
@@ -119,6 +117,7 @@ def kernel_select():
 @rootfs_bp.route("/api/admin/rootfs/list", methods=["GET"])
 @admin_required
 def rootfs_list():
+    """List all `.ext4` rootfs images in `rootfs/` with sizes and active/staged flags."""
     return jsonify({
         "rootfs_dir": get_rootfs_dir(),
         "active_path": get_active_rootfs_path(),
@@ -145,6 +144,7 @@ def rootfs_select():
 @rootfs_bp.route("/api/admin/rootfs/clone", methods=["POST"])
 @admin_required
 def rootfs_clone():
+    """Clone an existing `.ext4` rootfs image to a new named variant using sparse `cp --sparse=always`."""
     data = request.get_json(silent=True) or {}
     src_name = (data.get("source") or "").strip()
     dst_name = (data.get("target") or "").strip()
@@ -186,6 +186,7 @@ def rootfs_delete():
 @rootfs_bp.route("/api/admin/rootfs/fix-dns", methods=["POST"])
 @admin_required
 def rootfs_fix_dns():
+    """Mount an `.ext4` rootfs image and write public DNS servers (1.1.1.1 / 8.8.8.8) into `/etc/resolv.conf`."""
     if os.geteuid() != 0:
         return jsonify({"error": "Must run admin panel with sudo (root) to loop-mount rootfs"}), 403
     data = request.get_json(silent=True) or {}
@@ -197,9 +198,7 @@ def rootfs_fix_dns():
     if not os.path.isfile(target):
         return jsonify({"error": "RootFS image not found"}), 404
 
-    mnt = _mount_dir()
-    os.makedirs(mnt, exist_ok=True)
-    subprocess.run(["umount", "-l", mnt], check=False, stderr=subprocess.DEVNULL)
+    mnt = tempfile.mkdtemp(prefix="cryo-dns-")
     try:
         subprocess.run(["mount", "-o", "loop", target, mnt], check=True)
         resolv = os.path.join(mnt, "etc", "resolv.conf")
@@ -212,12 +211,19 @@ def rootfs_fix_dns():
     except subprocess.CalledProcessError as e:
         return jsonify({"error": f"Mount failed: {e}"}), 500
     finally:
-        subprocess.run(["umount", mnt], check=False, stderr=subprocess.DEVNULL)
+        r = subprocess.run(["umount", mnt], check=False, stderr=subprocess.DEVNULL)
+        if r.returncode != 0:
+            subprocess.run(["umount", "-l", mnt], check=False, stderr=subprocess.DEVNULL)
+        try:
+            os.rmdir(mnt)
+        except OSError:
+            pass
 
 
 @rootfs_bp.route("/api/admin/rootfs/resize", methods=["POST"])
 @admin_required
 def rootfs_resize():
+    """Grow an `.ext4` rootfs image via `truncate` + `e2fsck` + `resize2fs`."""
     data = request.get_json(silent=True) or {}
     name = (data.get("name") or "").strip()
     size_gb = int(data.get("size_gb", 0))
@@ -309,34 +315,12 @@ def ws_admin_rootfs_shell():
     if not os.path.isfile(target):
         return jsonify({"error": "Target rootfs image not found"}), 404
 
-    upgrade = request.headers.get("Upgrade", "")
-    ws_key = request.headers.get("Sec-WebSocket-Key", "")
-    if upgrade.lower() != "websocket" or not ws_key:
-        return jsonify({"error": "WebSocket upgrade required"}), 426
-    sock = request.environ.get("werkzeug.socket") or request.environ.get("gunicorn.socket")
-    if sock is None:
-        return jsonify({"error": "WebSocket transport unavailable"}), 501
+    sock, ws_err = accept_ws_connection(request)
+    if ws_err is not None:
+        body, code = ws_err
+        return (jsonify(body), code) if body else Response("", status=code)
 
     mnt = tempfile.mkdtemp(prefix="cryo-chroot-")
-    handshake = (
-        "HTTP/1.1 101 Switching Protocols\r\n"
-        "Upgrade: websocket\r\n"
-        "Connection: Upgrade\r\n"
-        f"Sec-WebSocket-Accept: {build_ws_accept(ws_key)}\r\n\r\n"
-    ).encode("ascii")
-
-    try:
-        sock.sendall(handshake)
-    except OSError:
-        try:
-            sock.close()
-        except OSError:
-            pass
-        try:
-            os.rmdir(mnt)
-        except OSError:
-            pass
-        return Response("", status=204)
 
     mount_res = subprocess.run(["mount", "-o", "loop", target, mnt], capture_output=True, text=True)
     if mount_res.returncode != 0:
@@ -459,9 +443,5 @@ def ws_admin_rootfs_shell():
             os.rmdir(mnt)
         except OSError:
             pass
-        for fn in (lambda: sock.shutdown(socket.SHUT_RDWR), sock.close):
-            try:
-                fn()
-            except OSError:
-                pass
+        close_ws_socket(sock)
     return Response("", status=204)

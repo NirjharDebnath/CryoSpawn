@@ -176,6 +176,7 @@ Wants=network-online.target
 [Service]
 Type=simple
 User=root
+KillMode=process
 WorkingDirectory=${ROOT_DIR}
 EnvironmentFile=${ROOT_DIR}/.env
 ExecStart="${ROOT_DIR}/internal/cryospawn"
@@ -194,6 +195,7 @@ After=network.target cryospawn-daemon.service
 [Service]
 Type=simple
 User=root
+KillMode=process
 WorkingDirectory=${ROOT_DIR}
 EnvironmentFile=${ROOT_DIR}/.env
 ExecStart="${py_bin}" -m admin.app
@@ -321,6 +323,11 @@ do_update() {
                 ok "Updated cloudflared local origin port to :${nginx_port}"
             fi
         fi
+    fi
+
+    if [ -f /etc/systemd/system/cryospawn-daemon.service ] && ! grep -q '^KillMode=' /etc/systemd/system/cryospawn-daemon.service; then
+        $SUDO sed -i '/^\[Service\]/a KillMode=process' /etc/systemd/system/cryospawn-daemon.service
+        ok "Patched cryospawn-daemon.service with KillMode=process (preserves running MicroVMs on restart)"
     fi
 
     $SUDO systemctl daemon-reload

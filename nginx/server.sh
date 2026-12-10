@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# CryoSpawn Nginx Ingress Generator
+# Writes /etc/nginx/conf.d/cryospawn.conf (HTTP + WebSocket proxy to Tenant Frontend)
+# using ports and domain from `.env`, then reloads Nginx. Used by install.sh and cryospawn-ctl.sh.
+
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
@@ -37,6 +41,24 @@ $SUDO tee /etc/nginx/conf.d/cryospawn.conf >/dev/null <<EOF
 server {
     listen ${NGINX_PORT};
     server_name ${SERVER_NAMES};
+
+    # Path-based MicroVM HTTP proxy for LAN/IP access: http://<host-ip>/vm/<hex>/
+    location ~ "^/vm/([a-f0-9]{8})(/.*)?\$" {
+        set \$vmhex \$1;
+        set \$vmpath \$2;
+        if (\$vmpath = "") {
+            set \$vmpath "/";
+        }
+        rewrite "^/vm/[a-f0-9]{8}(/.*)?\$" \$vmpath break;
+        proxy_pass http://unix:/tmp/cryo-\${vmhex}_80.sock;
+        proxy_set_header Host \$host;
+        proxy_set_header X-Real-IP \$remote_addr;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade \$http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_read_timeout 3600s;
+    }
 
     location / {
         proxy_pass http://127.0.0.1:${FRONTEND_PORT};

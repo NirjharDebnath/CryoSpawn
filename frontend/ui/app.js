@@ -1,3 +1,8 @@
+// frontend/ui/app.js
+// Client-side controller for the CryoSpawn tenant UI (projects, MicroVMs, elastic volumes,
+// L3 network mesh, xterm.js SSH console, and Alpine Daylight/Moonlight theme + snowfall).
+
+// API endpoints and DOM references for the active page view
 const API_URL = '/api/vms';
 const LINKS_API_URL = '/api/links';
 const VOLUMES_API_URL = '/api/volumes';
@@ -32,6 +37,7 @@ let latestAppliedSeq = 0;
 let pendingRenderArgs = null;
 let activeSelectUntil = 0;
 
+// Returns true while the user has a dropdown or select open so background polling pauses.
 function isUiInteracting() {
     if (typeof document === 'undefined') return false;
     if (typeof document.querySelector === 'function' && document.querySelector('details.cryo-dropdown[open]')) {
@@ -575,9 +581,14 @@ function renderTable(vms) {
 
         let domains = '';
         const pubDomain = getPublicDomain();
-        if (vm.http_exposed && pubDomain) {
-            const url = `https://cryo-${escapeHtml(hex)}.${escapeHtml(pubDomain)}`;
-            domains += `<div class="mt-2"><a href="${url}" target="_blank" rel="noopener" class="cryo-link-pill inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold"><span>🌐</span><span class="font-mono">${url}</span><span>↗</span></a></div>`;
+        if (vm.http_exposed) {
+            if (pubDomain) {
+                const url = `https://cryo-${escapeHtml(hex)}.${escapeHtml(pubDomain)}`;
+                domains += `<div class="mt-2"><a href="${url}" target="_blank" rel="noopener" class="cryo-link-pill inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold"><span>🌐</span><span class="font-mono">${url}</span><span>↗</span></a></div>`;
+            }
+            const origin = (typeof window !== 'undefined' && window.location && window.location.origin) ? window.location.origin : '';
+            const pathUrl = `${origin}/vm/${escapeHtml(hex)}/`;
+            domains += `<div class="mt-1.5"><a href="${pathUrl}" target="_blank" rel="noopener" class="cryo-link-pill inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold"><span>🔗</span><span class="font-mono">${escapeHtml(pathUrl)}</span><span>↗</span></a></div>`;
         }
         // HTTPS (443) link disabled — Cloudflare Tunnel handles TLS termination
         // if (vm.https_exposed) domains += `...`;

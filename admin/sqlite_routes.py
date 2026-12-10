@@ -23,6 +23,7 @@ sqlite_bp = Blueprint("admin_sqlite", __name__)
 @sqlite_bp.route("/api/admin/sqlite/tables", methods=["GET"])
 @admin_required
 def sqlite_tables():
+    """Return up to 200 rows per SQLite table (with password hashes redacted) for the DB Explorer."""
     db_path = get_db_path()
     if not os.path.exists(db_path):
         return jsonify({"tables": {}})
@@ -50,6 +51,7 @@ def sqlite_tables():
 @sqlite_bp.route("/api/admin/sqlite/query", methods=["POST"])
 @admin_required
 def sqlite_query():
+    """Execute an admin SQL query or script against `cryospawn.db` and return rows or affected count."""
     data = request.get_json(silent=True) or {}
     sql = data.get("sql")
     if not isinstance(sql, str) or not sql.strip():

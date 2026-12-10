@@ -290,73 +290,11 @@ EOF
     fi
 fi
 
-# 13. Install Systemd Services
+# 13. Install Systemd Services (delegated to utils/cryospawn-ctl.sh)
 echo "[*] Installing systemd services..."
-
-cat > /etc/systemd/system/cryospawn-daemon.service <<EOF
-[Unit]
-Description=CryoSpawn C++17 Firecracker Hypervisor Daemon
-After=network-online.target
-Wants=network-online.target
-
-[Service]
-Type=simple
-User=root
-WorkingDirectory=${ROOT_DIR}
-EnvironmentFile=${ROOT_DIR}/.env
-ExecStart="${ROOT_DIR}/internal/cryospawn"
-Restart=on-failure
-RestartSec=3
-
-[Install]
-WantedBy=multi-user.target
-EOF
-
-cat > /etc/systemd/system/cryospawn-admin.service <<EOF
-[Unit]
-Description=CryoSpawn Host Admin Panel (Root)
-After=network.target cryospawn-daemon.service
-
-[Service]
-Type=simple
-User=root
-WorkingDirectory=${ROOT_DIR}
-EnvironmentFile=${ROOT_DIR}/.env
-ExecStart="${ROOT_DIR}/.venv/bin/python" -m admin.app
-Restart=on-failure
-RestartSec=3
-
-[Install]
-WantedBy=multi-user.target
-EOF
-
-cat > /etc/systemd/system/cryospawn-frontend.service <<EOF
-[Unit]
-Description=CryoSpawn Tenant Web Frontend (Non-Root)
-After=network.target cryospawn-daemon.service
-
-[Service]
-Type=simple
-User=${FRONTEND_USER}
-Group=${FRONTEND_GROUP}
-WorkingDirectory=${ROOT_DIR}
-EnvironmentFile=${ROOT_DIR}/.env
-ExecStart="${ROOT_DIR}/.venv/bin/python" "${ROOT_DIR}/frontend/app.py"
-Restart=on-failure
-RestartSec=3
-
-[Install]
-WantedBy=multi-user.target
-EOF
-
 chmod +x "${ROOT_DIR}/utils/cryospawn-ctl.sh"
-ln -sf "${ROOT_DIR}/utils/cryospawn-ctl.sh" /usr/local/bin/cryospawn-ctl
-ln -sf "${ROOT_DIR}/utils/cryospawn-ctl.sh" /usr/local/bin/cryospawn
-
-systemctl daemon-reload
-systemctl enable --now cryospawn-daemon.service
-systemctl enable --now cryospawn-admin.service
-systemctl enable --now cryospawn-frontend.service
+CRYOSPAWN_FRONTEND_USER="${FRONTEND_USER}" bash "${ROOT_DIR}/utils/cryospawn-ctl.sh" setup
+systemctl enable --now cryospawn-daemon.service cryospawn-admin.service cryospawn-frontend.service
 
 # 14. Optional Cleanup of Non-Runtime Files
 if [[ "${DO_CLEANUP,,}" == "y" ]]; then

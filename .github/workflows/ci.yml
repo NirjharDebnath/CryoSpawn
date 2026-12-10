@@ -1,0 +1,50 @@
+name: CryoSpawn CI
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y g++ libsqlite3-dev
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Syntax check shell and Python files
+        run: |
+          bash -n install.sh nginx/server.sh utils/*.sh
+          python -m py_compile admin/*.py frontend/*.py benchmarks/*.py
+
+      - name: Compile C++ daemon
+        run: bash utils/cryo_server_compile.sh
+
+      - name: Run C++ verification test suite
+        run: |
+          g++ -std=c++17 -Wall -Wextra tests/test_cryospawn.cpp -o tests/test_runner -pthread -lsqlite3
+          ./tests/test_runner
+          rm -f tests/test_runner
+
+      - name: Run Admin Panel unit tests
+        run: python -m unittest tests/test_admin_panel.py
+
+      - name: Run Frontend Auth unit tests
+        run: python -m unittest tests/test_frontend_auth.py
