@@ -82,6 +82,16 @@ def admin_me():
     })
 
 
+@app.after_request
+def _prevent_admin_caching(response):
+    """Prevent browsers/proxies from caching authenticated admin pages or API responses."""
+    if request.path not in ('/admin.css', '/shared.js', '/tailwind.css', '/favicon.svg'):
+        response.headers['Cache-Control'] = 'no-store, no-cache, must-revalidate, max-age=0, private'
+        response.headers['Pragma'] = 'no-cache'
+        response.headers['Expires'] = '0'
+    return response
+
+
 # --- MULTI-PAGE UI ROUTES ---
 @app.route("/")
 def admin_index():

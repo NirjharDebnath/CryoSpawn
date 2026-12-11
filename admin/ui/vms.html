@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>CryoSpawn Admin - Global MicroVMs</title>
-    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="/tailwind.css">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/css/xterm.min.css">
     <script src="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/lib/xterm.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/@xterm/addon-fit@0.10.0/lib/addon-fit.min.js"></script>
@@ -143,7 +143,7 @@
         }
 
         async function fetchMetrics() {
-            if (!metricsEnabled) return;
+            if (!metricsEnabled || document.hidden) return;
             try {
                 const r = await api('/api/admin/vms/metrics');
                 if (!r.ok) return;
@@ -366,7 +366,13 @@
 
         loadGlobalIdle();
         loadVMs();
-        setInterval(loadVMs, 3000);
+        setInterval(() => { if (!document.hidden) loadVMs(); }, 3000);
+        document.addEventListener('visibilitychange', () => {
+            if (!document.hidden) {
+                loadVMs();
+                if (metricsEnabled) fetchMetrics();
+            }
+        });
 
         async function loadGlobalIdle() {
             const r = await api('/api/admin/daemon-api/settings/idle').catch(() => null);

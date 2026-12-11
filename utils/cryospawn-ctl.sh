@@ -165,6 +165,14 @@ do_install_services() {
 
     local py_bin="${ROOT_DIR}/.venv/bin/python"
     [ -x "$py_bin" ] || py_bin="$(command -v python3)"
+    local admin_bind="${CRYOSPAWN_ADMIN_HOST:-0.0.0.0}:${CRYOSPAWN_ADMIN_PORT:-9091}"
+    local frontend_bind="${CRYOSPAWN_FRONTEND_HOST:-0.0.0.0}:${CRYOSPAWN_FRONTEND_PORT:-8080}"
+    local admin_exec="\"${py_bin}\" -m admin.app"
+    local frontend_exec="\"${py_bin}\" \"${ROOT_DIR}/frontend/app.py\""
+    if "$py_bin" -c "import gunicorn" >/dev/null 2>&1; then
+        admin_exec="\"${py_bin}\" -m gunicorn --worker-class gthread --workers 1 --threads 16 --timeout 0 --bind ${admin_bind} admin.app:app"
+        frontend_exec="\"${py_bin}\" -m gunicorn --worker-class gthread --workers 1 --threads 24 --timeout 0 --bind ${frontend_bind} frontend.app:app"
+    fi
 
     info "Registering systemd services for existing repo (${ROOT_DIR})..."
     cat > /etc/systemd/system/cryospawn-daemon.service <<EOF
@@ -198,7 +206,7 @@ User=root
 KillMode=process
 WorkingDirectory=${ROOT_DIR}
 EnvironmentFile=${ROOT_DIR}/.env
-ExecStart="${py_bin}" -m admin.app
+ExecStart=${admin_exec}
 Restart=on-failure
 RestartSec=3
 
@@ -217,7 +225,7 @@ User=${frontend_user}
 Group=${frontend_group}
 WorkingDirectory=${ROOT_DIR}
 EnvironmentFile=${ROOT_DIR}/.env
-ExecStart="${py_bin}" "${ROOT_DIR}/frontend/app.py"
+ExecStart=${frontend_exec}
 Restart=on-failure
 RestartSec=3
 

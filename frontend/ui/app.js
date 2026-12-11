@@ -1649,9 +1649,22 @@ if (needsLiveData) {
         }
     }).catch(() => {});
     fetchData();
-    setInterval(fetchData, 2000);
+    setInterval(() => { if (!document.hidden) fetchData(); }, 2000);
     refreshResourceSummary();
-    setInterval(refreshResourceSummary, 5000);
+    setInterval(() => { if (!document.hidden) refreshResourceSummary(); }, 5000);
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) {
+            fetchData();
+            refreshResourceSummary();
+        }
+    });
+    window.addEventListener('pageshow', (evt) => {
+        if (evt.persisted) {
+            fetch('/api/auth/me').then(r => {
+                if (!r.ok) window.location.replace('/login');
+            }).catch(() => {});
+        }
+    });
 }
 
 function renderResourceSummary(summary) {
@@ -1790,6 +1803,9 @@ function connectConsoleTab(tab) {
         tab.statusLabel = 'Connected';
         tab.statusTone = 'connected';
         if (tab.id === activeConsoleTabId) setConsoleModalStatus(tab.statusLabel, tab.statusTone);
+        if (tab.term && tab.term.buffer && tab.term.buffer.active && tab.term.buffer.active.cursorX > 0) {
+            tab.term.writeln('');
+        }
         if (tab.fit) tab.fit.fit();
         ws.send(JSON.stringify({ type: 'resize', cols: tab.term.cols, rows: tab.term.rows }));
         if (tab.id === activeConsoleTabId) tab.term.focus();
@@ -1836,9 +1852,6 @@ function openConsole(uuid, name, session = 'main') {
     let tab = consoleTabs.find(t => t.uuid === uuid && t.session === session);
     if (tab) {
         selectConsoleTab(tab.id);
-        if (!tab.ws || tab.ws.readyState !== WebSocket.OPEN) {
-            connectConsoleTab(tab);
-        }
         return;
     }
 

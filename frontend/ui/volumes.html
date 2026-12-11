@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>CryoSpawn - Elastic Volumes</title>
-    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="/tailwind.css">
     <script>try{if(localStorage.getItem('cryospawn_theme')==='moonlight')document.documentElement.classList.add('moonlight');}catch(_){}</script>
     <link rel="stylesheet" href="/style.css">
 </head>
@@ -138,18 +138,18 @@
         async function fetchUser() {
             try {
                 const res = await fetch('/api/auth/me');
-                if (!res.ok) { window.location.href = '/login'; return; }
+                if (!res.ok) { window.location.replace('/login'); return; }
                 const data = await res.json();
                 document.getElementById('user-greeting').innerText = `Signed in as ${data.username}`;
             } catch (e) {
-                window.location.href = '/login';
+                window.location.replace('/login');
             }
         }
         fetchUser();
 
         async function logout() {
             await fetch('/api/auth/logout', {method:'POST'});
-            window.location.href = '/login';
+            window.location.replace('/login');
         }
     </script>
     <script src="/app.js"></script>

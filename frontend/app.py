@@ -134,6 +134,41 @@ def init_db():
 
 init_db()
 
+
+@app.before_request
+def _validate_active_user_session():
+    """Verify signed session cookies still belong to an existing user in SQLite."""
+    if 'user_id' not in session:
+        return None
+    if request.path in ('/app.js', '/style.css', '/tailwind.css', '/favicon.svg', '/login', '/api/auth/login', '/api/auth/register'):
+        return None
+    conn = sqlite3.connect(get_db_path(), timeout=10)
+    try:
+        c = conn.cursor()
+        c.execute("SELECT role, username FROM users WHERE id = ?", (session['user_id'],))
+        row = c.fetchone()
+    finally:
+        conn.close()
+    if row is None:
+        session.clear()
+        if request.path.startswith('/api/') or request.path.startswith('/ws/'):
+            return jsonify({"error": "Session invalidated"}), 401
+        return redirect('/login')
+    session['role'] = row[0]
+    session['username'] = row[1]
+    return None
+
+
+@app.after_request
+def _prevent_auth_page_caching(response):
+    """Prevent browsers/proxies from caching authenticated pages or API responses (blocks Back after logout)."""
+    if request.path not in ('/app.js', '/style.css', '/tailwind.css', '/favicon.svg'):
+        response.headers['Cache-Control'] = 'no-store, no-cache, must-revalidate, max-age=0, private'
+        response.headers['Pragma'] = 'no-cache'
+        response.headers['Expires'] = '0'
+    return response
+
+
 # --- AUTH ROUTES ---
 @app.route('/api/auth/login', methods=['POST'])
 def login():

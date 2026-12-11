@@ -541,5 +541,25 @@ class FrontendAuthTestCase(unittest.TestCase):
         self.assertEqual(ok_del.status_code, 200)
         self.assertEqual(client.get('/api/auth/me').status_code, 401)
 
+    def test_21_deleted_user_session_invalidated_and_no_store_headers(self):
+        client = app.test_client()
+        client.post('/api/auth/register', json={'username': 'ghostuser', 'password': 'pw123456'})
+
+        with client.get('/dashboard') as dash:
+            self.assertEqual(dash.status_code, 200)
+            self.assertIn('no-store', dash.headers.get('Cache-Control', ''))
+
+        # Simulate admin deleting the user directly from SQLite while cookie is still held
+        conn = sqlite3.connect(test_db)
+        conn.execute("DELETE FROM users WHERE username = 'ghostuser'")
+        conn.commit()
+        conn.close()
+
+        self.assertEqual(client.get('/api/auth/me').status_code, 401)
+        self.assertEqual(client.get('/api/vms').status_code, 401)
+        dash_after = client.get('/dashboard', follow_redirects=False)
+        self.assertEqual(dash_after.status_code, 302)
+        self.assertIn('/login', dash_after.headers.get('Location', ''))
+
 if __name__ == '__main__':
     unittest.main()

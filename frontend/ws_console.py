@@ -147,6 +147,8 @@ def spawn_ssh_pty(uds_path: str, key_path: str = "", rows: int = 24, cols: int =
         "-o", "UserKnownHostsFile=/dev/null",
         "-o", "LogLevel=ERROR",
         "-o", "ConnectTimeout=15",
+        "-o", "Compression=no",
+        "-o", "IPQoS=lowdelay",
         "-o", f"ProxyCommand=nc -U {uds_path}",
     ]
     if key_path and os.path.isfile(key_path):
@@ -189,6 +191,10 @@ def bridge_websocket_to_pty(sock: socket.socket, uds_path: str, key_path: str = 
 
     pid, master_fd = spawn_ssh_pty(uds_path, key_path=key_path, session_name=session_name)
     sock.setblocking(True)
+    try:
+        sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+    except OSError:
+        pass
 
     try:
         while True:
@@ -200,7 +206,7 @@ def bridge_websocket_to_pty(sock: socket.socket, uds_path: str, key_path: str = 
 
             if master_fd in rlist:
                 try:
-                    data = os.read(master_fd, 4096)
+                    data = os.read(master_fd, 16384)
                 except OSError as e:
                     if e.errno in (errno.EIO, errno.EBADF):
                         break

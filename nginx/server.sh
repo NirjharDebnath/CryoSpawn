@@ -42,6 +42,21 @@ server {
     listen ${NGINX_PORT};
     server_name ${SERVER_NAMES};
 
+    gzip on;
+    gzip_vary on;
+    gzip_proxied any;
+    gzip_comp_level 5;
+    gzip_min_length 256;
+    gzip_types text/plain text/css text/javascript application/javascript application/json image/svg+xml;
+
+    # Cache static frontend assets (app.js, style.css, tailwind.css, favicon.svg) at browser & CDN edge
+    location ~* ^/(?:app\.js|style\.css|tailwind\.css|favicon\.svg)$ {
+        proxy_pass http://127.0.0.1:${FRONTEND_PORT};
+        proxy_set_header Host \$host;
+        expires 1h;
+        add_header Cache-Control "public, max-age=3600";
+    }
+
     # Path-based MicroVM HTTP proxy for LAN/IP access: http://<host-ip>/vm/<hex>/
     location ~ "^/vm/([a-f0-9]{8})(/.*)?\$" {
         set \$vmhex \$1;
@@ -57,6 +72,7 @@ server {
         proxy_http_version 1.1;
         proxy_set_header Upgrade \$http_upgrade;
         proxy_set_header Connection "upgrade";
+        proxy_buffering off;
         proxy_read_timeout 3600s;
     }
 
@@ -68,6 +84,7 @@ server {
         proxy_http_version 1.1;
         proxy_set_header Upgrade \$http_upgrade;
         proxy_set_header Connection "upgrade";
+        proxy_buffering off;
         proxy_read_timeout 3600s;
         proxy_send_timeout 3600s;
     }
@@ -91,6 +108,7 @@ server {
         proxy_http_version 1.1;
         proxy_set_header Upgrade \$http_upgrade;
         proxy_set_header Connection "upgrade";
+        proxy_buffering off;
         proxy_read_timeout 3600s;
     }
 }

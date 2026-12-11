@@ -204,7 +204,17 @@ async function api(url, opts = {}) {
 
 async function adminLogout() {
     await fetch('/api/admin/logout', { method: 'POST' });
-    window.location.href = '/login';
+    window.location.replace('/login');
+}
+
+if (typeof window !== 'undefined') {
+    window.addEventListener('pageshow', (evt) => {
+        if (evt.persisted && window.location.pathname !== '/login') {
+            fetch('/api/admin/me').then(r => {
+                if (!r.ok) window.location.replace('/login');
+            }).catch(() => {});
+        }
+    });
 }
 
 function renderAdminShell(activeKey) {

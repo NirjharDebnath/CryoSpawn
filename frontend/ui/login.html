@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>CryoSpawn - Alpine Daylight Sign In</title>
-    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="/tailwind.css">
     <script>try{if(localStorage.getItem('cryospawn_theme')==='moonlight')document.documentElement.classList.add('moonlight');}catch(_){}</script>
     <link rel="stylesheet" href="/style.css">
 </head>
@@ -32,7 +32,7 @@
         <span class="snow-mote snow-mote--12"></span>
     </div>
 
-    <div class="alpine-shell fixed top-4 right-4 z-20">
+    <div class="fixed top-4 right-4 z-20">
         <button id="login-theme-toggle" type="button" onclick="toggleLoginTheme()" class="alpine-btn-ghost px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 shadow-sm">
             <span>🌙</span><span>Alpine Moonlight</span>
         </button>
