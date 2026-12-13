@@ -2,7 +2,7 @@
 
 CryoSpawn runs Linux Firecracker MicroVMs on a Linux host. The C++ daemon manages guest processes, disks, and networking. A Flask application provides tenant login and the dashboard. A separate host-admin application controls the daemon and host files.
 
-> **In one request:** A browser reaches the Flask dashboard. Flask checks the user's session and forwards VM API calls to the loopback-only C++ daemon. The daemon configures Firecracker, attaches a private TAP interface and disk, and starts the guest. When enabled, a Ghost Proxy exposes guest ports through local Unix sockets and can resume a hibernated guest when a connection arrives.
+> **In one request:** A browser reaches the Flask dashboard. Flask checks the user's session and forwards VM API calls to the C++ daemon, which binds to loopback by default. The daemon configures Firecracker, attaches a private TAP interface and disk, and starts the guest. When enabled, a Ghost Proxy exposes guest ports through local Unix sockets and can resume a hibernated guest when a connection arrives.
 
 [Open the Animated Flow Map →](../flow/){ .md-button .md-button--primary }
 [← Back to Landing Page](../){ .md-button }
@@ -18,7 +18,7 @@ CryoSpawn runs Linux Firecracker MicroVMs on a Linux host. The C++ daemon manage
 | Nginx (optional) | `:80` | Routes platform hostnames to the tenant dashboard and VM hostnames to VM HTTP sockets. |
 | Cloudflare Tunnel (optional) | outbound tunnel | Can route public HTTPS hostnames to local Nginx without router port forwarding. |
 
-The daemon binds to loopback. The frontend and admin Flask servers bind to all interfaces by default; use host firewall rules to control who can reach them. The Nginx script's `admin.*` hostname goes to the **tenant** frontend, not to the host admin on port `9091`.
+The daemon binds to loopback by default, but `CRYOSPAWN_BACKEND_HOST` (or `--host`) can change that; keep it private unless you have deliberately secured direct daemon access. The frontend and admin Flask servers bind to all interfaces by default; use host firewall rules to control who can reach them. The Nginx script's `admin.*` hostname goes to the **tenant** frontend, not to the host admin on port `9091`.
 
 ## How traffic reaches a guest
 
@@ -61,6 +61,7 @@ Cloudflare and Nginx are optional. The VM service route uses Nginx only when tha
 - VM IDs look like `vm-` plus eight random hexadecimal characters. Slot numbers are internal and can be reused.
 - Every VM receives an isolated `172.16.x.x/30` subnet and a `cryo-<hex>` TAP device.
 - Standard guest service sockets are created only when the corresponding SSH/HTTP/HTTPS exposure flag is enabled.
+- Network links between tenants can be explicitly shared by issuing and redeeming a limited-use peering token.
 - Hibernation preserves the guest disk and snapshot files but stops the Firecracker process. Wake-up can also be requested by API or linked VM traffic.
 - VM, link, and volume state is stored in `cryospawn.db`; users, projects, and quota settings share that database.
 - The default first tenant account is `admin` / `admin123`. Replace it before exposing the dashboard.

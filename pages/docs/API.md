@@ -1,16 +1,16 @@
 # HTTP and WebSocket API reference
 
-CryoSpawn has three API surfaces. The tenant frontend owns browser authentication, projects, resource summaries, and the web console. It proxies most other `/api/*` requests to the loopback-only C++ daemon. The host admin has its own session-protected routes and can proxy global daemon operations.
+CryoSpawn has three API surfaces. The tenant frontend owns browser authentication, projects, resource summaries, and the web console. It proxies most other `/api/*` requests to the C++ daemon, which binds to loopback by default. The host admin has its own session-protected routes and can proxy global daemon operations.
 
 ## Service addresses and authentication
 
 | Service | Default address | Authentication |
 | --- | --- | --- |
 | Tenant frontend | `http://127.0.0.1:8080` (listens on `0.0.0.0`) | Flask session cookie. |
-| C++ daemon | `http://127.0.0.1:9090` | `X-Internal-Secret`, positive `X-User-ID`, and `X-Role` headers. |
+| C++ daemon | `http://127.0.0.1:9090` by default | `X-Internal-Secret`, positive `X-User-ID`, and `X-Role` headers. `CRYOSPAWN_BACKEND_HOST` / `--host` can change its bind address. |
 | Host admin | `http://127.0.0.1:9091` (listens on `0.0.0.0`) | `cryospawn_admin_session` cookie. |
 
-For browser clients, log in to the frontend and use the session cookie. Do not send trusted daemon identity headers from an untrusted browser. The frontend removes any browser-supplied identity headers and inserts the authenticated user ID, role, and shared secret. The daemon binds only to loopback by default and checks the internal secret on every route.
+For browser clients, log in to the frontend and use the session cookie. Do not send trusted daemon identity headers from an untrusted browser. The frontend removes any browser-supplied identity headers and inserts the authenticated user ID, role, and shared secret. The daemon checks the internal secret on every route. If configured to bind beyond loopback, firewall it as a privileged internal API; do not expose it directly to the public internet.
 
 `?all=true` is an admin-only daemon query flag. It requests cross-owner visibility/actions where a route supports them; ordinary tenant sessions cannot gain admin visibility by adding it. The admin's `/api/admin/daemon-api/<path>` proxy adds `all=true` to daemon requests.
 
@@ -50,7 +50,7 @@ All VM path parameters below use the VM UUID, such as `vm-da05a06c`. The daemon 
 | --- | --- | --- |
 | `GET` | `/api/vms` | Lists VMs owned by the caller; an admin may use `?all=true`. |
 | `GET` | `/api/vms/<uuid>` | Returns one VM if caller owns it or is an admin. |
-| `POST` | `/api/vms` | Creates a VM. Fields: `name`, `vcpus` (1–32), `mem_mib` (128–65536), `rootfs_gb` (minimum 3), `project`, `expose_ssh`, `expose_http`, `expose_https`, `allow_interproject_routing`. Admins can set `owner_id` when using `?all=true`. A successful response initially reports `booting`. |
+| `POST` | `/api/vms` | Creates a VM. Fields: `name`, `vcpus` (1–32), `mem_mib` (128–65536), `rootfs_gb` (minimum 3), `project`, `expose_ssh`, `expose_http`, `expose_https`, `allow_interproject_routing`. Admins can set `owner_id` when using `?all=true`. A successful response initially reports `booting`. When SSH exposure is enabled, the response includes the assigned host TCP port (`2200 + slot`). |
 | `DELETE` | `/api/vms/<uuid>` | Terminates the VM and removes its TAP, proxy sockets, instance root disk, snapshots, database row, and links. |
 | `POST` | `/api/vms/<uuid>/hibernate` | Pauses a running guest, writes snapshot state, and stops its Firecracker process. |
 | `POST` | `/api/vms/<uuid>/wake` | Resumes a valid hibernation snapshot, or cold-starts a stopped VM. |
@@ -59,7 +59,7 @@ All VM path parameters below use the VM UUID, such as `vm-da05a06c`. The daemon 
 | `PATCH` | `/api/vms/<uuid>/ports` | `{"ssh_exposed":true,"http_exposed":false,"https_exposed":false}`; omitted fields retain their current values. |
 | `PATCH`, `POST` | `/api/vms/<uuid>/routing` | `{"allow_interproject_routing":true}`. |
 | `POST` | `/api/vms/<uuid>/schedule` | `{"idle_timeout_mins":0,"wake_cron":"...","sleep_cron":"...","prevent_hibernation":false}`. Five-field cron uses local host time. Non-admin users cannot change the idle timeout or `prevent_hibernation`; empty cron strings disable those schedules. |
-| `POST` | `/api/vms/<uuid>/proxy` | `{"vm_port":<1-65535>,"host_port":<optional 1-65535>}`. Starts an arbitrary-port Ghost Proxy; custom listeners are not persisted across daemon restarts. |
+| `POST` | `/api/vms/<uuid>/proxy` | `{"vm_port":<1-65535>,"host_port":<optional 1-65535>}`. Starts an arbitrary-port Ghost Proxy over a Unix socket and, if `host_port` is supplied, a TCP listener bound to all interfaces. Custom listeners are in-memory only and do not persist across daemon restarts. |
 
 VM creation is also checked by the frontend against project membership and configured resource quotas. The daemon itself validates vCPU, memory, and minimum root-disk sizes.
 
@@ -77,11 +77,15 @@ The schedule worker checks periodically (about every 15 seconds). Idle hibernati
 | Method | Path | Body / behavior |
 | --- | --- | --- |
 | `GET` | `/api/links` | Lists links visible to the caller; an admin may use `?all=true`. |
-| `POST` | `/api/links` | `{"vm1_id":"<uuid>","vm2_id":"<uuid>"}`. VMs must have the same owner. Different projects additionally require both VMs to opt into inter-project routing. |
+| `POST` | `/api/links` | `{"vm1_id":"<uuid>","vm2_id":"<uuid>"}`. For direct links, VMs must have the same owner. Different projects additionally require both VMs to opt into inter-project routing. Cross-user links use the token routes below. |
 | `DELETE` | `/api/links/<uuid1>/<uuid2>` | Removes the link. |
 | `DELETE` | `/api/links` | Same action with `{"vm1_id":"<uuid>","vm2_id":"<uuid>"}`. |
+| `POST` | `/api/vms/<uuid>/peering-token` | Owner (or admin with `?all=true`) creates a token for the VM. Optional body: `{"expires_in_mins":60,"max_uses":1}`. Defaults are 60 minutes and one use; `expires_in_mins:0` means no expiry. `max_uses` is clamped to 1–100. The raw token is returned only when created; share it securely. |
+| `GET` | `/api/vms/<uuid>/peering-tokens` | Lists unexpired tokens for the VM, without revealing token values. |
+| `DELETE` | `/api/peering-tokens/<token_id>` | Owner or admin revokes a token. |
+| `POST` | `/api/links/redeem` | `{"source_vm_uuid":"<your-vm-uuid>","token":"cryo_peer_..."}`. Consumes an available token and links the caller's VM to the token owner's VM. |
 
-Linking changes host iptables rules and permits traffic between the two guests. This does not provide encrypted overlay networking or cross-host peering.
+Redeeming a peering token is the explicit cross-account consent path; the token holder's source VM must belong to that user. A token is stored as a hash, can be limited by expiry and use count, and can be revoked. Linking changes host iptables rules and permits traffic between the two guests. This does not provide encrypted overlay networking or cross-host peering.
 
 ## Volumes (`:9090`)
 
@@ -113,6 +117,7 @@ Admin operations below require a valid admin session; login and logout are sessi
 | --- | --- |
 | Login/session | `POST /api/admin/login`, `POST /api/admin/logout`, `GET /api/admin/me` |
 | Daemon | `GET /api/admin/daemon/status`; `POST /api/admin/daemon/start`, `/stop`, `/restart`; `GET /api/admin/daemon/logs`; `POST /api/admin/daemon/logs/clear` |
+| Tenant frontend process | `GET /api/admin/frontend/status`; `POST /api/admin/frontend/start`, `/stop`, `/restart` |
 | Host/VM telemetry | `GET /api/admin/telemetry`, `GET /api/admin/vms/metrics` |
 | Emergency actions | `POST /api/admin/emergency/hibernate-all`, `/delete-all-vms`, `/cleanup-orphans` |
 | Global daemon proxy | `GET`, `POST`, `PUT`, `PATCH`, `DELETE /api/admin/daemon-api/<path>`; adds `all=true` and admin identity headers |

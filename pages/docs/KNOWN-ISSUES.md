@@ -4,7 +4,7 @@ This page records behavior visible in the current source, not a promise that eve
 
 ## Important limits
 
-1. **Development web servers:** The tenant frontend and host admin call Flask's threaded development server. This is convenient for local labs, but is not the recommended production WSGI deployment for high concurrency or untrusted public traffic.
+1. **Web server configuration:** Directly launching either Flask app uses its threaded development server. The installer installs Gunicorn from `requirements.txt`, and its service controller runs one Gunicorn `gthread` worker per app (16 admin threads, 24 frontend threads). This is more suitable than the development server but still needs deployment-specific concurrency, TLS, and hardening review before public use.
 2. **Host admin is highly privileged:** `admin/app.py` binds to `0.0.0.0:9091`. When run as root, it can control the daemon, mount/resize images, execute SQL, and manage users/VMs. Restrict it at the host firewall; do not publish it through the supplied Nginx or Cloudflare setup.
 3. **Default tenant credentials:** An empty users table automatically creates `admin` / `admin123`. Change it before any external access. If the last tenant user is deleted, the default account is recreated on the next frontend initialization.
 4. **Session secrets need stable configuration:** Tenant and admin Flask keys are randomly generated at startup if their environment variables are unset. Sessions then become invalid after an application restart. Configure `CRYOSPAWN_SECRET_KEY` and `CRYOSPAWN_ADMIN_SECRET_KEY`.
@@ -17,7 +17,7 @@ This page records behavior visible in the current source, not a promise that eve
 ## Implementation constraints
 
 - Custom Ghost Proxy listeners created by `POST /api/vms/<uuid>/proxy` are in-memory only and do not persist across daemon restarts. The endpoint can start arbitrary guest ports; a separately supplied `host_port` is a host-wide TCP listener.
-- `proxy.hpp` has a global connection cap (`MAX_PROXY_CONNECTIONS` = 128), but rejected connections are closed without an application-level explanation to the client.
+- `proxy.hpp` has a global connection cap (`MAX_PROXY_CONNECTIONS` = 2048), but rejected connections are closed without an application-level explanation to the client.
 - Ghost Proxy listener sockets are not created with `SOCK_CLOEXEC`. A Firecracker process forked after a listener exists may inherit file descriptors; abrupt daemon/process failures can therefore leave socket/listener behavior that needs manual recovery.
 - If an attached volume is changed while a VM is hibernated, the snapshot and memory files are removed and the VM is marked stopped. The next start is a cold boot, not a transparent resume.
 - Volume, VM, link, and quota aggregate checks use shared SQLite state. They are not a host-wide reservation mechanism for CPU or memory, and concurrent requests can race a preflight quota check.
@@ -25,6 +25,7 @@ This page records behavior visible in the current source, not a promise that eve
 - The RootFS Studio does not detect or enforce kernel/guest compatibility. Image selection is the operator's responsibility.
 - The WebSocket SSH bridge disables strict SSH host-key checking and does not persist a known-hosts file. A successful connection does not verify guest identity.
 - The `/30` firewall path is IPv4. There is no cross-host overlay or cryptographically authenticated VM mesh.
+- Peering tokens grant the holder permission to bridge their selected VM to the issuing VM's network. Treat them as bearer secrets; the raw token is returned only at creation.
 
 ## Reported earlier fixes that are still relevant
 
@@ -33,8 +34,8 @@ The code contains mitigations for daemon path discovery, secret-protected daemon
 ## Before a public deployment
 
 - Replace all default passwords and set stable random session keys.
-- Keep `:9090` loopback-only and restrict `:9091` to an isolated management network.
+- Keep `:9090` loopback-only (the default) and restrict `:9091` to an isolated management network.
 - Review every host firewall rule and every service enabled for a VM.
-- Use a production WSGI server, HTTPS/session configuration, and a tested backup/restore process.
+- Review the installed Gunicorn worker/thread settings, configure HTTPS/session handling, and test backup/restore before public deployment.
 - Verify Firecracker/kernel/rootfs compatibility, resource limits, and cleanup behavior on the target Linux host.
 - Treat host admin SQL, image chroot, and all-tenant actions as root-equivalent.
