@@ -2,6 +2,8 @@
 
 Reproducible performance and concurrency benchmarks for CryoSpawn's Firecracker lifecycle, Ghost Proxy, and inter-VM networking.
 
+The included result files are measurements from specific hosts and software configurations, not performance guarantees. See [Setup](../pages/docs/SETUP.md) for host prerequisites and service installation.
+
 ## Prerequisites
 1. CryoSpawn C++ daemon running as `root` on `127.0.0.1:9090` (with `.env` configured).
 2. Python `.venv` with `requests` installed.

@@ -8,7 +8,7 @@ CryoSpawn has three local services:
 
 | Service | Default address | Main job |
 | --- | --- | --- |
-| C++ daemon | `127.0.0.1:9090` | Owns VM lifecycle, Firecracker processes, virtual networking, Ghost Proxies, and the VM/volume/link records in SQLite. |
+| C++ daemon | `127.0.0.1:9090` by default | Owns VM lifecycle, Firecracker processes, virtual networking, Ghost Proxies, and VM/volume/link/token records in SQLite. Bind host is configurable. |
 | Tenant frontend | `0.0.0.0:8080` | Authenticates users, serves the dashboard, applies tenant checks and quotas, and forwards API calls to the daemon. |
 | Host admin | `0.0.0.0:9091` | Controls the daemon and host files, and provides host-wide administration. Keep this service private. |
 
@@ -38,7 +38,7 @@ The Cloudflare Tunnel and Nginx are optional deployment components; neither is c
 
 ### C++ daemon
 
-`internal/main.cpp` reads the selected kernel, root filesystem, project directory, database path, and backend port, registers the HTTP routes, and listens on loopback. `internal/server.hpp` implements the authenticated JSON API. `internal/orchestrator.hpp` owns the in-memory VM map, starts and stops Firecracker, coordinates hibernation and wake-up, and starts the reaper and schedule workers.
+`internal/main.cpp` reads the selected kernel, root filesystem, project directory, database path, backend host, and port, registers the HTTP routes, and listens on loopback by default. `internal/server.hpp` implements the authenticated JSON API. `internal/orchestrator.hpp` owns the in-memory VM map, starts and stops Firecracker, coordinates hibernation and wake-up, and starts the reaper and schedule workers.
 
 Other daemon modules:
 
@@ -51,7 +51,7 @@ Other daemon modules:
 | [`internal/wake_listener.hpp`](https://github.com/NirjharDebnath/CryoSpawn/blob/main/internal/wake_listener.hpp) | When running with root privileges, observes host IPv4 packets and requests wake-up for traffic to a linked, hibernated VM. |
 | [`internal/api.hpp`](https://github.com/NirjharDebnath/CryoSpawn/blob/main/internal/api.hpp) | Sends HTTP requests to a Firecracker API Unix socket. |
 
-The daemon binds to `127.0.0.1` rather than a public interface. Each API request must include the internal shared secret and a positive `X-User-ID`; the daemon uses `X-Role: admin` to determine administrative visibility. The tenant frontend supplies these headers after validating the browser session. Do not treat caller-supplied identity headers as trustworthy outside that local boundary.
+The daemon binds to `127.0.0.1` by default; `CRYOSPAWN_BACKEND_HOST` or `--host` can change its bind host. Each API request must include the internal shared secret and a positive `X-User-ID`; the daemon uses `X-Role: admin` to determine administrative visibility. The tenant frontend supplies these headers after validating the browser session. Keep the daemon private, especially if changing its default bind address, and do not treat caller-supplied identity headers as trustworthy outside that local boundary.
 
 ### Tenant frontend and dashboard
 
@@ -104,7 +104,7 @@ The daemon discovers the host's default network interface and, when run as root,
 
 Each TAP also gets an outbound forwarding allow rule. The system's firewall changes are host-wide iptables rules; they are not a separate network namespace or a substitute for reviewing the host's existing firewall policy. The code only names the two private LAN ranges above, so do not interpret this as a complete RFC 1918 or IPv6 firewall.
 
-Creating a link between two VMs adds reciprocal forwarding rules and masquerade rules for the two TAPs. Links are limited to VMs with the same owner. VMs in different projects can be linked only if both opt in to inter-project routing. This creates a network path between those guests; only link VMs you trust.
+Creating a direct link between two VMs adds reciprocal forwarding rules and masquerade rules for the two TAPs. Direct links are limited to VMs with the same owner. VMs in different projects can be directly linked only if both opt in to inter-project routing. For cross-account links, a VM owner can issue a limited-use peering token; another user redeems it for one of their VMs. Tokens are stored as hashes and can expire, be use-limited, or be revoked. Redeeming a token is explicit consent to bridge those guests. This creates a network path between the linked guests; only link VMs you trust.
 
 When the daemon starts as root, its packet listener can wake a hibernated destination when it sees IPv4 traffic from a VM with a persisted link to that destination. The listener does not wake arbitrary unrelated VMs. It requires the destination's hibernated status and both VMs to be known to the daemon.
 
@@ -120,7 +120,7 @@ For each enabled standard service, the daemon creates a local stream socket:
 
 The listener is a bridge, not an HTTP server or TLS terminator. It accepts a local connection, checks whether the VM is hibernated or stopped, asks the VM manager to resume or cold-start it, waits briefly, and retries a TCP connection to the guest address and requested port. Two relay directions copy the connection data and propagate half-closes. A listener is started only for an enabled service; the Unix socket is created with mode `0666`, so local host access to exposed sockets is intentionally broad.
 
-When SSH exposure is enabled, the daemon also opens a TCP Ghost Proxy on `0.0.0.0:2200+slot_id`. This host port is separate from the Unix socket and may be reachable from the LAN depending on host firewall rules. Arbitrary custom ports can be requested through the proxy API; custom proxy listeners are held in memory and do not persist across daemon restarts.
+When SSH exposure is enabled, the daemon also opens a TCP Ghost Proxy on `0.0.0.0:2200+slot_id`. This host port is separate from the Unix socket and may be reachable from the LAN depending on host firewall rules. Arbitrary custom ports can be requested through the proxy API; an optional `host_port` starts an additional TCP listener on all interfaces. Custom proxy listeners are held in memory and do not persist across daemon restarts.
 
 Nginx is an optional HTTP-facing router in front of these Unix sockets:
 
@@ -174,7 +174,7 @@ The scheduler checks about every 15 seconds. It supports five-field local-time c
 
 ## State and files
 
-`cryospawn.db` is shared by the daemon, frontend, and admin panel. The daemon creates `vms`, `network_links`, `volumes`, and `settings`; the frontend creates `users`, `projects`, and `quotas`. The database uses SQLite WAL mode. Password hashes are owned by the frontend and are not read by the daemon.
+`cryospawn.db` is shared by the daemon, frontend, and admin panel. The daemon creates `vms`, `network_links`, `volumes`, peering-token records, and `settings`; the frontend creates `users`, `projects`, and `quotas`. The database uses SQLite WAL mode. Password hashes are owned by the frontend and are not read by the daemon.
 
 | Path | Purpose |
 | --- | --- |
@@ -189,6 +189,7 @@ The scheduler checks about every 15 seconds. It supports five-field local-time c
 
 ## Source map and further reading
 
+- [Installer, systemd services, and controller CLI](https://github.com/NirjharDebnath/CryoSpawn/blob/main/pages/docs/SETUP.md#interactive-installer)
 - [Setup and asset requirements](https://github.com/NirjharDebnath/CryoSpawn/blob/main/pages/docs/SETUP.md)
 - [HTTP and WebSocket API](https://github.com/NirjharDebnath/CryoSpawn/blob/main/pages/docs/API.md)
 - [Tenant web console](https://github.com/NirjharDebnath/CryoSpawn/blob/main/pages/docs/CONSOLE.md)

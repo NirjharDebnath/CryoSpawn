@@ -1,6 +1,6 @@
 # CryoSpawn
 
-CryoSpawn is a Linux host for managing Firecracker MicroVMs. A C++ daemon controls Firecracker and per-VM TAP networks; a Flask tenant dashboard provides user and project management; an optional host admin panel manages the daemon and host images. Optional Ghost Proxies expose guest services through Unix sockets and can start or resume guests when traffic arrives.
+CryoSpawn is a Linux host for managing Firecracker MicroVMs. A C++ daemon controls Firecracker and per-VM TAP networks; a Flask tenant dashboard provides user and project management; an optional host admin panel manages the daemon and host images. Guests are isolated by default, with consent-based cross-account links available through limited-use peering tokens. Optional Ghost Proxies expose guest services through Unix sockets and can start or resume guests when traffic arrives.
 
 ## What runs where
 
@@ -15,6 +15,10 @@ Nginx and Cloudflare Tunnel are optional ingress components. Nginx routes the da
 ## Quick start
 
 **Requirements:** Linux with KVM (`/dev/kvm`), a compatible Firecracker executable, C++17 compiler and SQLite development headers, networking/filesystem utilities, and Python 3. See [Setup](pages/docs/SETUP.md) for the full list and configuration notes.
+
+For an interactive installation that configures Firecracker, assets, secrets, systemd services, and optional Nginx/Cloudflare ingress, see the [installer guide](pages/docs/SETUP.md#interactive-installer). The installer can optionally remove documentation and benchmark files at the end; choose **No** to keep them.
+
+For a manual setup, prepare a virtual environment and build the daemon:
 
 ```bash
 # Create an isolated Python environment and install the app dependencies.
@@ -61,3 +65,5 @@ See [Setup & operations](pages/docs/SETUP.md) for first login, asset compatibili
 - [Interactive architecture flow map](pages/flow/index.html)
 
 The Pages workflow builds `pages/docs/` with Zensical and publishes it alongside `pages/index.html` and the static flow map in `pages/flow/`.
+
+The installer registers `cryospawn-daemon`, `cryospawn-admin`, and `cryospawn-frontend` systemd services and installs `cryospawn` / `cryospawn-ctl` commands for service control. See [Setup and operations](pages/docs/SETUP.md) for installer prompts, deployment security, and manual operation.

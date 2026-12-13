@@ -28,6 +28,8 @@ Open `http://127.0.0.1:9091/login`. Admin login can also accept a database user 
 
 The daemon is started with the selected kernel and RootFS. The admin writes the selected names to `.active_kernel` and `.active_rootfs` marker files in their respective directories. Changing the selection affects a later daemon start/restart; it does not replace the kernel or disk inside already-running VMs.
 
+The admin API can also inspect and start, stop, or restart the tenant frontend process. The systemd service controller is the preferred way to manage installed services; see [Setup](SETUP.md#interactive-installer).
+
 ### Daemon and emergency controls
 
 The daemon controls launch the built binary (`CRYOSPAWN_DAEMON_BIN`, default `internal/cryospawn`) with the selected image paths. Logs are written to `logs/cryospawn.log` and trimmed when they exceed 10 MiB, keeping approximately the newest 8 MiB. The status/telemetry view reads host procfs, disk usage, interface data, process metrics, and SQLite state.
