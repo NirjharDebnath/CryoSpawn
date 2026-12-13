@@ -131,7 +131,7 @@ FRONTEND_GROUP="$(id -gn "$FRONTEND_USER")"
 
 # 4. Optional Cleanup
 echo ""
-read -r -p "Delete non-runtime files (pages/, benchmarks/, tests/, docs/READMEs) at the end? [y/N]: " DO_CLEANUP
+read -r -p "Delete non-runtime files (public_website/, benchmarks/, tests/, docs/READMEs) at the end? [y/N]: " DO_CLEANUP
 
 echo ""
 echo "[*] Installing system dependencies..."
@@ -300,15 +300,12 @@ systemctl enable --now cryospawn-daemon.service cryospawn-admin.service cryospaw
 if [[ "${DO_CLEANUP,,}" == "y" ]]; then
     echo "[*] Removing non-runtime documentation, test, and benchmark files..."
     rm -rf \
-        "${ROOT_DIR}/pages" \
+        "${ROOT_DIR}/public_website" \
         "${ROOT_DIR}/benchmarks" \
         "${ROOT_DIR}/tests" \
         "${ROOT_DIR}/.github" \
         "${ROOT_DIR}/downloads" \
         "${ROOT_DIR}/README.md" \
-        "${ROOT_DIR}/DESIGN.md" \
-        "${ROOT_DIR}/ROADMAP.md" \
-        "${ROOT_DIR}/zensical.toml" \
         "${ROOT_DIR}/nsdi20-paper-agache.pdf"
     echo "  [✓] Cleanup complete."
 fi

@@ -43,7 +43,7 @@ This roadmap summarizes what the repository currently implements and what remain
 
 ## Guides
 
-- [Setup](https://github.com/NirjharDebnath/CryoSpawn/blob/main/pages/docs/SETUP.md)
-- [Architecture](https://github.com/NirjharDebnath/CryoSpawn/blob/main/pages/docs/DESIGN.md)
-- [API](https://github.com/NirjharDebnath/CryoSpawn/blob/main/pages/docs/API.md)
-- [Known limits](https://github.com/NirjharDebnath/CryoSpawn/blob/main/pages/docs/KNOWN-ISSUES.md)
+- [Setup](https://github.com/NirjharDebnath/CryoSpawn/blob/main/public_website/docs/SETUP.md)
+- [Architecture](https://github.com/NirjharDebnath/CryoSpawn/blob/main/public_website/docs/DESIGN.md)
+- [API](https://github.com/NirjharDebnath/CryoSpawn/blob/main/public_website/docs/API.md)
+- [Known limits](https://github.com/NirjharDebnath/CryoSpawn/blob/main/public_website/docs/KNOWN-ISSUES.md)
