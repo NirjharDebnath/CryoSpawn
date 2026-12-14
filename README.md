@@ -1,5 +1,7 @@
 # CryoSpawn
 
+![CryoSpawn Banner](assets/banner.png)
+
 CryoSpawn is a Linux host for managing Firecracker MicroVMs. A C++ daemon controls Firecracker and per-VM TAP networks; a Flask tenant dashboard provides user and project management; an optional host admin panel manages the daemon and host images. Guests are isolated by default, with consent-based cross-account links available through limited-use peering tokens. Optional Ghost Proxies expose guest services through Unix sockets and can start or resume guests when traffic arrives.
 
 ## What runs where

@@ -3,17 +3,17 @@
     "cpu_model": "AMD Ryzen 7 5800HS with Radeon Graphics",
     "cpu_cores": 16,
     "ram_gb": 14.52,
-    "kernel": "7.0.0-44-generic",
+    "kernel": "7.0.0-48-generic",
     "filesystem": "ext4",
-    "timestamp": "2026-12-09 22:41:11 IST"
+    "timestamp": "2026-12-14 23:27:12 IST"
   },
   "lifecycle": {
     "iterations": 3,
-    "cold_boot_api_ms": 624.4,
-    "cold_boot_ssh_ready_ms": 1801.48,
-    "hibernate_ms": 588.21,
-    "wake_api_ms": 6.32,
-    "ghost_proxy_autowake_ssh_ms": 674.15,
+    "cold_boot_api_ms": 1500.06,
+    "cold_boot_ssh_ready_ms": 2677.95,
+    "hibernate_ms": 1135.41,
+    "wake_api_ms": 7.41,
+    "ghost_proxy_autowake_ssh_ms": 278.55,
     "state_snap_mb": 0.01,
     "mem_ram_mb": 512.0,
     "sparse_rootfs_actual_mb": 1519.45
@@ -23,86 +23,50 @@
       "requests": 400,
       "succeeded": 400,
       "errors": 0,
-      "rps": 1784.5,
-      "p50_ms": 0.54,
-      "p95_ms": 0.58,
+      "rps": 1737.0,
+      "p50_ms": 0.55,
+      "p95_ms": 0.6,
       "p99_ms": 0.64
     },
     "10": {
       "requests": 400,
       "succeeded": 400,
       "errors": 0,
-      "rps": 1768.3,
-      "p50_ms": 5.6,
-      "p95_ms": 5.76,
-      "p99_ms": 6.11
+      "rps": 390.6,
+      "p50_ms": 3.91,
+      "p95_ms": 4.11,
+      "p99_ms": 4.33
     },
     "50": {
       "requests": 400,
       "succeeded": 400,
       "errors": 0,
-      "rps": 1799.3,
-      "p50_ms": 27.22,
-      "p95_ms": 28.95,
-      "p99_ms": 29.05
+      "rps": 91.8,
+      "p50_ms": 3.44,
+      "p95_ms": 1437.42,
+      "p99_ms": 4350.66
     },
     "100": {
       "requests": 400,
-      "succeeded": 400,
-      "errors": 0,
-      "rps": 1735.4,
-      "p50_ms": 57.29,
-      "p95_ms": 58.87,
-      "p99_ms": 59.13
+      "succeeded": 368,
+      "errors": 32,
+      "rps": 36.7,
+      "p50_ms": 3.87,
+      "p95_ms": 2676.06,
+      "p99_ms": 7604.2
     },
     "250": {
       "requests": 400,
-      "succeeded": 400,
-      "errors": 0,
-      "rps": 1854.8,
-      "p50_ms": 103.23,
-      "p95_ms": 121.63,
-      "p99_ms": 123.26
-    },
-    "500": {
-      "requests": 400,
-      "succeeded": 400,
-      "errors": 0,
-      "rps": 1885.8,
-      "p50_ms": 98.43,
-      "p95_ms": 154.27,
-      "p99_ms": 159.06
-    },
-    "1000": {
-      "requests": 400,
-      "succeeded": 400,
-      "errors": 0,
-      "rps": 1663.8,
-      "p50_ms": 115.74,
-      "p95_ms": 178.17,
-      "p99_ms": 183.46
-    },
-    "2500": {
-      "requests": 400,
-      "succeeded": 400,
-      "errors": 0,
-      "rps": 1791.4,
-      "p50_ms": 103.98,
-      "p95_ms": 163.0,
-      "p99_ms": 168.83
-    },
-    "10000": {
-      "requests": 400,
-      "succeeded": 400,
-      "errors": 0,
-      "rps": 1894.1,
-      "p50_ms": 98.13,
-      "p95_ms": 154.59,
-      "p99_ms": 159.87
+      "succeeded": 296,
+      "errors": 104,
+      "rps": 29.4,
+      "p50_ms": 12.9,
+      "p95_ms": 5379.82,
+      "p99_ms": 8648.32
     }
   },
   "inter_vm": {
-    "ping_avg_rtt_ms": 0.498,
-    "wake_on_packet_ping_ms": 5194.89
+    "ping_avg_rtt_ms": 0.314,
+    "wake_on_packet_ping_ms": 5215.81
   }
 }

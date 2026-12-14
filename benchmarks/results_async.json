@@ -1,0 +1,75 @@
+{
+  "specs": {
+    "cpu_model": "AMD Ryzen 7 5800HS with Radeon Graphics",
+    "cpu_cores": 16,
+    "ram_gb": 14.52,
+    "kernel": "7.0.0-48-generic",
+    "filesystem": "ext4",
+    "timestamp": "2026-12-14 23:52:24 IST"
+  },
+  "proxy_concurrency": {
+    "1": {
+      "requests": 400,
+      "succeeded": 400,
+      "errors": 0,
+      "rps": 2272.2,
+      "p50_ms": 0.4,
+      "p95_ms": 0.5,
+      "p99_ms": 0.6
+    },
+    "10": {
+      "requests": 400,
+      "succeeded": 400,
+      "errors": 0,
+      "rps": 7975.5,
+      "p50_ms": 1.08,
+      "p95_ms": 1.47,
+      "p99_ms": 1.71
+    },
+    "50": {
+      "requests": 400,
+      "succeeded": 400,
+      "errors": 0,
+      "rps": 10263.0,
+      "p50_ms": 3.8,
+      "p95_ms": 4.85,
+      "p99_ms": 5.08
+    },
+    "100": {
+      "requests": 400,
+      "succeeded": 400,
+      "errors": 0,
+      "rps": 8523.3,
+      "p50_ms": 9.25,
+      "p95_ms": 12.58,
+      "p99_ms": 12.84
+    },
+    "250": {
+      "requests": 500,
+      "succeeded": 500,
+      "errors": 0,
+      "rps": 7224.7,
+      "p50_ms": 27.15,
+      "p95_ms": 33.62,
+      "p99_ms": 33.78
+    },
+    "500": {
+      "requests": 1000,
+      "succeeded": 1000,
+      "errors": 0,
+      "rps": 903.5,
+      "p50_ms": 40.78,
+      "p95_ms": 1026.27,
+      "p99_ms": 1030.42
+    },
+    "1000": {
+      "requests": 2000,
+      "succeeded": 788,
+      "errors": 1212,
+      "rps": 77.6,
+      "p50_ms": 78.75,
+      "p95_ms": 102.23,
+      "p99_ms": 108.85
+    }
+  }
+}

@@ -13,22 +13,22 @@ from style import (COLUMN_WIDTH, CORE, FAIL, FROZEN, GRID, INK, MUTED, RUN, TEXT
 
 # benchmarks/RESULTS.md, section 1 (milliseconds)
 LIFECYCLE = [
-    ("Cold start:\nVM started", 627.19, RUN),
-    ("Cold start:\nSSH ready", 1805.71, RUN),
-    ("Hibernate", 582.74, FROZEN),
-    ("Wake through\nthe API", 6.31, WAKE),
-    ("Wake on traffic:\nSSH ready", 626.91, WAKE),
+    ("Cold start:\nVM started", 1500.06, RUN),
+    ("Cold start:\nSSH ready", 2677.95, RUN),
+    ("Hibernate", 1135.41, FROZEN),
+    ("Wake through\nthe API", 7.41, WAKE),
+    ("Wake on traffic:\nSSH ready", 278.55, WAKE),
 ]
 
 # benchmarks/RESULTS_async.md: concurrency, succeeded, requests, req/s, p99 ms
 PROXY = [
-    (1, 400, 400, 2315.7, 0.52),
-    (10, 400, 400, 3219.4, 3.42),
-    (50, 400, 400, 3830.3, 15.06),
-    (100, 400, 400, 3833.8, 29.22),
-    (250, 500, 500, 8241.5, 26.71),
-    (500, 1000, 1000, 900.7, 1052.43),
-    (1000, 684, 2000, 67.5, 73.55),
+    (1, 400, 400, 2231.6, 0.50),
+    (10, 400, 400, 6147.4, 3.83),
+    (50, 400, 400, 9432.2, 7.14),
+    (100, 400, 400, 10290.5, 9.27),
+    (250, 500, 500, 8786.4, 25.29),
+    (500, 1000, 1000, 9463.6, 46.06),
+    (1000, 855, 2000, 84.1, 103.83),
 ]
 
 

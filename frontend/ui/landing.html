@@ -112,7 +112,7 @@
     <!-- Navbar -->
     <header class="max-w-[1440px] mx-auto px-6 py-5 flex flex-wrap items-center justify-between gap-4">
         <div class="flex items-center gap-3">
-            <span class="w-9 h-9 rounded-xl bg-[#0b4f7c] text-white flex items-center justify-center text-lg shadow-sm">❄️</span>
+            <span class="w-9 h-9 rounded-xl bg-[#0b4f7c]/10 border border-sky-200/80 flex items-center justify-center p-1 shadow-sm"><img src="./favicon.svg" alt="CryoSpawn" class="w-full h-full object-contain"></span>
             <div>
                 <div class="font-bold text-lg tracking-tight leading-none">CryoSpawn</div>
                 <div class="text-[11px] muted-copy mt-0.5">Scale-to-Zero Firecracker MicroVMs</div>
@@ -141,7 +141,7 @@
     <main class="max-w-[1440px] mx-auto px-6 pt-8 pb-20 space-y-14">
         <section class="text-center max-w-3xl mx-auto space-y-5">
             <div class="inline-flex items-center gap-2 glass-card px-3.5 py-1.5 rounded-full text-xs font-semibold">
-                <span>❄️</span>
+                <img src="./favicon.svg" alt="" class="w-3.5 h-3.5 object-contain">
                 <span>Welcome to CryoSpawn &bull; Alpine Cloud MicroVMs</span>
             </div>
             <h1 class="text-4xl sm:text-5xl font-extrabold tracking-tight leading-tight">
@@ -221,7 +221,7 @@
                         <span>WARM SNAPSHOT WAKE</span>
                         <span>POST /wake</span>
                     </div>
-                    <div class="text-3xl font-extrabold"><span class="count-up" data-target="6.53" data-decimals="2">0</span> <span class="text-base font-semibold muted-copy">ms</span></div>
+                    <div class="text-3xl font-extrabold"><span class="count-up" data-target="7.41" data-decimals="2">0</span> <span class="text-base font-semibold muted-copy">ms</span></div>
                     <div class="fill-bar-track h-2 rounded-full overflow-hidden"><div class="fill-bar h-full rounded-full bg-emerald-500" data-width="96%"></div></div>
                     <p class="text-xs muted-copy">Sub-10 ms Firecracker memory snapshot restore with 2 ms API socket polling.</p>
                 </div>
@@ -231,7 +231,7 @@
                         <span>GHOST PROXY AUTO-WAKE</span>
                         <span>Hibernated &rarr; SSH</span>
                     </div>
-                    <div class="text-3xl font-extrabold"><span class="count-up" data-target="185.73" data-decimals="2">0</span> <span class="text-base font-semibold muted-copy">ms</span></div>
+                    <div class="text-3xl font-extrabold"><span class="count-up" data-target="278.55" data-decimals="2">0</span> <span class="text-base font-semibold muted-copy">ms</span></div>
                     <div class="fill-bar-track h-2 rounded-full overflow-hidden"><div class="fill-bar h-full rounded-full bg-sky-500" data-width="90%"></div></div>
                     <p class="text-xs muted-copy">End-to-end wake from 0 MB RAM to an authenticated SSH command.</p>
                 </div>
@@ -239,9 +239,9 @@
                 <div class="glass-card rounded-2xl p-5 space-y-3">
                     <div class="flex items-center justify-between text-xs font-semibold muted-copy">
                         <span>GHOST PROXY THROUGHPUT</span>
-                        <span>0.54 ms p50</span>
+                        <span>0.41 ms p50 (10.3k peak)</span>
                     </div>
-                    <div class="text-3xl font-extrabold"><span class="count-up" data-target="1739.1" data-decimals="1">0</span> <span class="text-base font-semibold muted-copy">req/s</span></div>
+                    <div class="text-3xl font-extrabold"><span class="count-up" data-target="2231.6" data-decimals="1">0</span> <span class="text-base font-semibold muted-copy">req/s</span></div>
                     <div class="fill-bar-track h-2 rounded-full overflow-hidden"><div class="fill-bar h-full rounded-full bg-indigo-500" data-width="92%"></div></div>
                     <p class="text-xs muted-copy"><code class="font-mono">epoll</code> + <code class="font-mono">EPOLLEXCLUSIVE</code> worker pool with single-flight wake &amp; 2,048 max connections.</p>
                 </div>
@@ -249,9 +249,9 @@
                 <div class="glass-card rounded-2xl p-5 space-y-3">
                     <div class="flex items-center justify-between text-xs font-semibold muted-copy">
                         <span>COLD BOOT (INSTANCE START)</span>
-                        <span>1,893 ms SSH</span>
+                        <span>2,678 ms SSH</span>
                     </div>
-                    <div class="text-3xl font-extrabold"><span class="count-up" data-target="703.49" data-decimals="2">0</span> <span class="text-base font-semibold muted-copy">ms</span></div>
+                    <div class="text-3xl font-extrabold"><span class="count-up" data-target="1500.06" data-decimals="2">0</span> <span class="text-base font-semibold muted-copy">ms</span></div>
                     <div class="fill-bar-track h-2 rounded-full overflow-hidden"><div class="fill-bar h-full rounded-full bg-cyan-500" data-width="80%"></div></div>
                     <p class="text-xs muted-copy">Full Ubuntu 24.04 kernel boot with quiet serial args and kernel copy_file_range.</p>
                 </div>
@@ -261,7 +261,7 @@
                         <span>INTER-VM L3 PING RTT</span>
                         <span>/30 TAP Bridge</span>
                     </div>
-                    <div class="text-3xl font-extrabold"><span class="count-up" data-target="0.431" data-decimals="3">0</span> <span class="text-base font-semibold muted-copy">ms</span></div>
+                    <div class="text-3xl font-extrabold"><span class="count-up" data-target="0.314" data-decimals="3">0</span> <span class="text-base font-semibold muted-copy">ms</span></div>
                     <div class="fill-bar-track h-2 rounded-full overflow-hidden"><div class="fill-bar h-full rounded-full bg-teal-500" data-width="94%"></div></div>
                     <p class="text-xs muted-copy">Sub-millisecond VM-to-VM routing with AF_PACKET wake-on-packet for sleeping peers.</p>
                 </div>
@@ -273,7 +273,7 @@
                     </div>
                     <div class="text-3xl font-extrabold"><span class="count-up" data-target="100" data-decimals="0">0</span><span class="text-base font-semibold muted-copy">% freed</span></div>
                     <div class="fill-bar-track h-2 rounded-full overflow-hidden"><div class="fill-bar h-full rounded-full bg-amber-500" data-width="100%"></div></div>
-                    <p class="text-xs muted-copy">Memory snapshots flush to disk in ~0.73 s; 0 bytes of host RAM consumed while asleep.</p>
+                    <p class="text-xs muted-copy">Memory snapshots flush to disk in ~1.14 s; 0 bytes of host RAM consumed while asleep.</p>
                 </div>
             </div>
         </section>
