@@ -10,7 +10,6 @@ nav = [
   { "Home" = "index.md" },
   { "Landing Page ↗" = "../" },
   { "Animated Flow Map ↗" = "../flow/" },
-  { "Users Dashboard ↗" = "https://cryospawn.zibai.space/dashboard" },
   { "Setup & Quick Start" = "SETUP.md" },
   { "Architecture & Design" = "DESIGN.md" },
   { "Web Console (xterm.js)" = "CONSOLE.md" },

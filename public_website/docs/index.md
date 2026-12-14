@@ -6,7 +6,6 @@ CryoSpawn runs Linux Firecracker MicroVMs on a Linux host. The C++ daemon manage
 
 [Open the Animated Flow Map →](../flow/){ .md-button .md-button--primary }
 [← Back to Landing Page](../){ .md-button }
-[Open Users Dashboard ↗](https://cryospawn.zibai.space/dashboard){ .md-button }
 
 ## Quick service map
 
