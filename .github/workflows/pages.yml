@@ -5,12 +5,16 @@ on:
     branches: [main]
     paths:
       - "public_website/**"
+      - "paper/**"
+      - "scripts/**"
       - "frontend/ui/favicon.svg"
       - "README.md"
       - ".github/workflows/pages.yml"
   pull_request:
     paths:
       - "public_website/**"
+      - "paper/**"
+      - "scripts/**"
       - "README.md"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
@@ -46,6 +50,16 @@ jobs:
           cp -r public_website/flow/. _pages/flow/
           cp -r public_website/_zensical_site/. _pages/docs/
           touch _pages/.nojekyll
+
+      - name: Install TeX Live
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            texlive-latex-base texlive-latex-recommended texlive-latex-extra \
+            texlive-fonts-recommended cm-super
+
+      - name: Build the paper and link it from the site
+        run: bash scripts/publish_paper.sh _pages
 
       - name: Upload assembled site
         uses: actions/upload-artifact@v4
