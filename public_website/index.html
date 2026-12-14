@@ -4,92 +4,32 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>CryoSpawn — Ephemeral Firecracker MicroVMs</title>
+    <meta name="description" content="CryoSpawn launches isolated Linux microVMs in under a second, freezes them to disk when idle, and wakes them in milliseconds.">
     <link rel="icon" type="image/svg+xml" href="./favicon.svg">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
     <script src="https://cdn.tailwindcss.com"></script>
-    <script>
-        try { if (localStorage.getItem('cryospawn_theme') === 'moonlight') document.documentElement.classList.add('moonlight'); } catch (_) {}
-    </script>
-    <style>
-        :root {
-            --bg-grad: linear-gradient(180deg, #f3f8fc 0%, #e7f2fa 55%, #ecf6ef 100%);
-            --card-bg: rgba(255, 255, 255, 0.80);
-            --card-border: rgba(186, 220, 243, 0.85);
-            --text-main: #0c2238;
-            --text-muted: #486581;
-            --accent: #0b4f7c;
-            --bar-track: rgba(14, 116, 144, 0.12);
-            --mtn-far: #cbdbe9;
-            --mtn-snow: #ffffff;
-            --meadow-1: #cfe5d7;
-            --meadow-2: #b9d9c6;
-            --pine: #6d9c83;
-            --torii: #c94a4a;
-            --moon-opacity: 0;
-        }
-        html.moonlight {
-            color-scheme: dark;
-            --bg-grad: linear-gradient(180deg, #050d1a 0%, #09182c 58%, #0b1f24 100%);
-            --card-bg: rgba(13, 28, 48, 0.78);
-            --card-border: rgba(56, 189, 248, 0.22);
-            --text-main: #e6f1ff;
-            --text-muted: #94b2d0;
-            --accent: #38bdf8;
-            --bar-track: rgba(56, 189, 248, 0.14);
-            --mtn-far: #132842;
-            --mtn-snow: #93c5fd;
-            --meadow-1: #102b28;
-            --meadow-2: #0c2220;
-            --pine: #2a5a4a;
-            --torii: #e05d5d;
-            --moon-opacity: 0.92;
-        }
-        .cta-primary {
-            background: linear-gradient(135deg, #0b4f7c 0%, #0e6ba8 100%);
-            color: #ffffff;
-            transition: filter 0.15s ease, transform 0.12s ease;
-        }
-        .cta-primary:hover { filter: brightness(1.08); }
-        html.moonlight .cta-primary {
-            background: linear-gradient(135deg, #0284c7 0%, #0ea5e9 100%);
-            box-shadow: 0 6px 20px -5px rgba(14, 165, 233, 0.45);
-        }
-        body {
-            background: var(--bg-grad);
-            color: var(--text-main);
-            transition: background 0.4s ease, color 0.3s ease;
-            overflow-x: hidden;
-        }
-        .glass-card {
-            background: var(--card-bg);
-            border: 1px solid var(--card-border);
-            backdrop-filter: blur(12px);
-            -webkit-backdrop-filter: blur(12px);
-            transition: background 0.35s ease, border-color 0.35s ease, transform 0.2s ease;
-        }
-        .glass-card:hover {
-            transform: translateY(-2px);
-        }
-        .muted-copy { color: var(--text-muted); }
-        .fill-bar-track { background: var(--bar-track); }
-        .fill-bar {
-            width: 0%;
-            transition: width 1.2s cubic-bezier(0.22, 1, 0.36, 1);
-        }
-    </style>
+    <script src="./assets/js/landing-head.js"></script>
+    <link rel="stylesheet" href="./assets/css/landing.css">
 </head>
-<body class="min-h-screen relative antialiased">
+<body class="min-h-screen relative antialiased font-sans">
     <!-- Fixed Japanese-Alpine Scenery + Snow Canvas -->
     <div id="landing-backdrop" aria-hidden="true" style="position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden;">
         <!-- Crescent Moon (visible in Alpine Moonlight mode) -->
-        <svg viewBox="0 0 120 120" style="position:absolute;top:7%;right:10%;width:84px;height:84px;opacity:var(--moon-opacity);transition:opacity 0.5s ease;">
+        <svg class="backdrop-moon" viewBox="0 0 120 120" style="position:absolute;opacity:var(--moon-opacity);transition:opacity 0.5s ease;">
             <circle cx="60" cy="60" r="34" fill="#e0f2fe" opacity="0.9"/>
             <circle cx="74" cy="52" r="30" fill="#07111f"/>
         </svg>
-        <svg viewBox="0 0 1440 360" preserveAspectRatio="none" style="position:absolute;bottom:0;left:0;width:100%;height:38vh;min-height:220px;opacity:0.55;">
+        <svg viewBox="0 0 1440 360" class="backdrop-hills" preserveAspectRatio="none" style="position:absolute;bottom:0;left:0;width:100%;opacity:0.55;">
+            <g>
             <path d="M0,290 L140,165 L260,230 L420,105 L590,225 L760,125 L930,235 L1110,115 L1280,210 L1440,145 L1440,360 L0,360 Z" style="fill:var(--mtn-far);transition:fill 0.4s;"/>
             <path d="M420,105 L370,145 L402,140 L420,158 L442,140 L472,148 Z" style="fill:var(--mtn-snow);opacity:0.85;"/>
             <path d="M760,125 L718,158 L746,154 L760,168 L778,154 L802,160 Z" style="fill:var(--mtn-snow);opacity:0.82;"/>
             <path d="M1110,115 L1065,152 L1094,148 L1110,162 L1130,148 L1158,154 Z" style="fill:var(--mtn-snow);opacity:0.85;"/>
+            </g>
+            <g>
             <path d="M0,295 Q240,240 480,285 T960,275 T1440,290 L1440,360 L0,360 Z" style="fill:var(--meadow-1);transition:fill 0.4s;"/>
             <path d="M0,318 Q360,278 720,310 T1440,305 L1440,360 L0,360 Z" style="fill:var(--meadow-2);transition:fill 0.4s;"/>
             <g transform="translate(1235,242) scale(0.6)" opacity="0.72">
@@ -105,384 +45,270 @@
                 <polygon points="1310,300 1322,262 1334,300"/>
                 <polygon points="1338,304 1348,274 1358,304"/>
             </g>
+            </g>
         </svg>
         <canvas id="snow-canvas" style="position:absolute;inset:0;width:100%;height:100%;"></canvas>
     </div>
 
     <!-- Navbar -->
-    <header class="max-w-[1440px] mx-auto px-6 py-5 flex flex-wrap items-center justify-between gap-4">
-        <div class="flex items-center gap-3">
-            <span class="w-9 h-9 flex items-center justify-center shrink-0"><img src="./favicon.svg" alt="CryoSpawn" class="w-full h-full object-contain"></span>
-            <div>
-                <div class="font-bold text-lg tracking-tight leading-none">CryoSpawn</div>
-                <div class="text-[11px] muted-copy mt-0.5">Scale-to-Zero Firecracker MicroVMs</div>
-            </div>
-        </div>
-        <nav class="flex flex-wrap items-center gap-2 sm:gap-2.5" aria-label="Primary Navigation">
-            <a href="https://github.com/NirjharDebnath/CryoSpawn" target="_blank" rel="noopener" class="glass-card px-3 py-2 rounded-xl text-xs font-semibold hover:opacity-90 inline-flex items-center gap-1.5">
-                <span>GitHub</span><span class="opacity-70">↗</span>
+    <header data-intro style="--i:0" class="max-w-6xl mx-auto px-4 sm:px-6 py-4 sm:py-5 flex items-center justify-between gap-3">
+        <a href="#top" class="flex items-center gap-3 rounded-lg">
+            <span class="w-8 h-8 sm:w-9 sm:h-9 flex items-center justify-center shrink-0"><img src="./favicon.svg" alt="" class="w-full h-full object-contain"></span>
+            <span>
+                <span class="block font-bold text-lg tracking-tight leading-none">CryoSpawn</span>
+                <span class="hidden sm:block text-xs muted-copy mt-1">Scale-to-Zero Firecracker MicroVMs</span>
+            </span>
+        </a>
+        <nav class="flex items-center gap-1.5 sm:gap-2" aria-label="Primary Navigation">
+            <a data-pages-path="docs/" href="./docs/" class="nav-u hidden sm:inline-flex px-3 py-2 rounded-xl text-sm font-medium muted-copy items-center gap-1.5">
+                <i class="bi bi-journal-text" aria-hidden="true"></i><span>Docs</span>
             </a>
-            <button id="theme-toggle" type="button" onclick="toggleTheme()" class="glass-card px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer">
-                <span id="theme-icon">🌙</span>
-                <span id="theme-label">Moonlight</span>
+            <a data-pages-path="flow/" href="./flow/" class="nav-u hidden sm:inline-flex px-3 py-2 rounded-xl text-sm font-medium muted-copy items-center gap-1.5">
+                <i class="bi bi-diagram-3" aria-hidden="true"></i><span>Flow map</span>
+            </a>
+            <a href="https://github.com/NirjharDebnath/CryoSpawn" target="_blank" rel="noopener" aria-label="CryoSpawn on GitHub" class="glass-card btn-glass top-btn rounded-xl text-sm font-semibold inline-flex items-center justify-center gap-1.5">
+                <i class="bi bi-github" aria-hidden="true"></i><span class="hidden sm:inline">GitHub</span>
+            </a>
+            <button id="theme-toggle" type="button" onclick="toggleTheme()" class="glass-card btn-glass top-btn rounded-xl text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer" aria-label="Switch to moonlight theme">
+                <i id="theme-icon" class="bi bi-moon-stars" aria-hidden="true"></i>
+                <span id="theme-label" class="hidden sm:inline">Moonlight</span>
             </button>
         </nav>
     </header>
 
-    <!-- Hero -->
-    <main class="max-w-[1440px] mx-auto px-6 pt-8 pb-20 space-y-14">
-        <section class="text-center max-w-3xl mx-auto space-y-5">
-            <div class="inline-flex items-center gap-2 glass-card px-3.5 py-1.5 rounded-full text-xs font-semibold">
+    <main id="top" class="max-w-6xl mx-auto px-4 sm:px-6 pt-6 sm:pt-10 pb-12 sm:pb-16 space-y-12 sm:space-y-16">
+        <!-- Hero -->
+        <section class="text-center max-w-3xl mx-auto space-y-5 sm:space-y-6">
+            <div data-intro style="--i:1" class="inline-flex items-center gap-2 glass-card px-3.5 py-1.5 rounded-full text-xs font-semibold">
                 <img src="./favicon.svg" alt="" class="w-3.5 h-3.5 object-contain">
-                <span>Welcome to CryoSpawn &bull; Alpine Cloud MicroVMs</span>
+                <span>Alpine Cloud MicroVMs</span>
             </div>
-            <h1 class="text-4xl sm:text-5xl font-extrabold tracking-tight leading-tight">
-                Welcome to CryoSpawn <br><span style="color:var(--accent);">Personal Linux Machines <br></span> At Your Service.
+            <h1 class="hero-title">
+                <span class="line line-welcome" style="--i:2"><span class="welcome-word">Welcome to</span> <span class="brand"><img src="./favicon.svg" alt="" class="brand-logo"><span class="brand-shine">CryoSpawn</span></span></span>
+                <span class="line line-tagline" style="--i:3">Personal Linux Machines</span>
+                <span class="line line-service" style="--i:4">At Your Service.</span>
             </h1>
-            <p class="text-sm sm:text-base muted-copy leading-relaxed">
+            <p data-intro style="--i:5" class="text-[0.95rem] sm:text-lg muted-copy leading-relaxed max-w-2xl mx-auto">
                 Launch your own isolated Linux environment in less than a second. When you step away,
                 CryoSpawn freezes it safely to disk—using zero memory—and wakes it right back up in a few
                 milliseconds the moment you or an incoming request needs it, complete with private networking,
                 persistent drives, and an instant browser terminal.
             </p>
-            <div class="flex flex-wrap justify-center gap-3 pt-2">
-                <a href="#benchmarks" class="glass-card px-5 py-3 rounded-xl text-sm font-semibold">Benchmarks</a>
+            <div data-intro style="--i:6" class="hero-actions grid grid-cols-2 gap-2.5 sm:gap-3 pt-1 mx-auto">
+                <a id="paper-download" data-pages-path="paper.pdf" href="./paper.pdf" download class="cta-primary hero-btn rounded-xl text-sm font-semibold inline-flex items-center justify-center gap-2">
+                    <i class="bi bi-file-earmark-arrow-down text-base" aria-hidden="true"></i><span>Download paper</span>
+                </a>
+                <a href="#benchmarks" class="glass-card btn-glass hero-btn rounded-xl text-sm font-semibold inline-flex items-center justify-center gap-2">
+                    <i class="bi bi-bar-chart-line text-base" aria-hidden="true"></i><span>Benchmarks</span>
+                </a>
             </div>
-            <div class="pt-1 flex flex-wrap items-center justify-center gap-2 text-xs">
-                <span id="host-status-pill" class="glass-card inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full font-medium muted-copy">
-                    <span id="host-status-dot" class="w-2 h-2 rounded-full bg-amber-400"></span>
-                    <span id="host-status-text">Checking live host status...</span>
+            <div data-intro style="--i:7" class="host-row flex items-center justify-center gap-2 text-xs mx-auto">
+                <span id="host-status-pill" class="glass-card host-chip host-status min-w-0 px-3.5 rounded-full font-medium muted-copy" role="status" aria-live="polite">
+                    <span class="status-line"><span id="host-status-dot" class="status-dot checking" aria-hidden="true"></span><span id="host-status-main">Checking live host status...</span></span>
+                    <span id="host-status-note" class="status-note" hidden></span>
                 </span>
-                <button id="host-config-btn" type="button" onclick="configureHostUrl()" class="glass-card px-3 py-1.5 rounded-full font-medium muted-copy hover:opacity-90 cursor-pointer">
-                    Set Host URL
+                <button id="host-config-btn" type="button" onclick="configureHostUrl()" aria-expanded="false" aria-controls="host-form" class="glass-card btn-glass host-chip shrink-0 px-3 rounded-full font-medium muted-copy cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap">
+                    <i class="bi bi-hdd-network" aria-hidden="true"></i><span>Set Host URL</span>
                 </button>
             </div>
+            <form id="host-form" class="host-form glass-card rounded-2xl mx-auto text-left" hidden novalidate>
+                <label for="host-input" class="block text-sm font-semibold">Live host URL</label>
+                <p class="text-xs muted-copy mt-0.5">The CryoSpawn server this page checks for its online status.</p>
+                <div class="host-form-row mt-3">
+                    <input id="host-input" type="url" inputmode="url" autocomplete="url" spellcheck="false" placeholder="https://cryospawn.zibai.space" aria-describedby="host-error" class="host-input rounded-xl text-sm">
+                    <button type="submit" class="cta-primary host-form-btn rounded-xl text-sm font-semibold inline-flex items-center justify-center gap-1.5"><i class="bi bi-check2" aria-hidden="true"></i>Save</button>
+                    <button type="button" id="host-cancel" class="glass-card btn-glass host-form-btn rounded-xl text-sm font-semibold inline-flex items-center justify-center">Cancel</button>
+                </div>
+                <p id="host-error" class="host-error text-xs mt-2" hidden>Enter a URL that starts with http:// or https://, for example https://cryospawn.zibai.space.</p>
+            </form>
         </section>
 
         <!-- Ecosystem Portal Cards -->
-        <section class="grid grid-cols-1 md:grid-cols-2 gap-5">
-            <a data-pages-path="docs/" href="./docs/" class="glass-card rounded-2xl p-6 space-y-2.5 block group">
-                <div class="flex items-center justify-between">
-                    <span class="text-sm font-bold flex items-center gap-2"><span>📚</span><span>CryoSpawn Documentation</span></span>
-                    <span class="text-xs font-semibold" style="color:var(--accent);">Read &rarr;</span>
-                </div>
-                <p class="text-xs muted-copy leading-relaxed">
-                    Complete setup guides, Firecracker &amp; <code class="font-mono">/30</code> networking architecture, Ghost Proxy internals, Cloudflare Tunnel ingress, and HTTP/WebSocket API reference.
-                </p>
+        <section data-stagger class="grid grid-cols-1 md:grid-cols-2 auto-rows-fr gap-4 sm:gap-5">
+            <a data-pages-path="docs/" href="./docs/" class="glass-card rounded-2xl p-5 sm:p-6 flex flex-col lg:flex-row gap-3 lg:gap-4 items-start">
+                <span class="icon-chip" aria-hidden="true"><i class="bi bi-journal-text" aria-hidden="true"></i></span>
+                <span class="flex-1 min-w-0 self-stretch space-y-1.5">
+                    <span class="portal-head flex items-center justify-between gap-3">
+                        <span class="text-base font-bold">CryoSpawn Documentation</span>
+                        <span class="text-sm font-semibold accent inline-flex items-center gap-1 shrink-0">Read <i class="bi bi-arrow-right arrow-shift" aria-hidden="true"></i></span>
+                    </span>
+                    <span class="block text-sm muted-copy leading-relaxed">
+                        Complete setup guides, Firecracker &amp; <code class="font-mono">/30</code> networking architecture, Ghost Proxy internals, Cloudflare Tunnel ingress, and HTTP/WebSocket API reference.
+                    </span>
+                </span>
             </a>
-            <a data-pages-path="flow/" href="./flow/" class="glass-card rounded-2xl p-6 space-y-2.5 block group">
-                <div class="flex items-center justify-between">
-                    <span class="text-sm font-bold flex items-center gap-2"><span>🗺️</span><span>Animated Architecture &amp; Flow Map</span></span>
-                    <span class="text-xs font-semibold" style="color:var(--accent);">Explore &rarr;</span>
-                </div>
-                <p class="text-xs muted-copy leading-relaxed">
-                    Watch every CryoSpawn procedure live—from VM creation, hibernation, and Ghost Proxy wake-on-traffic to <code class="font-mono">iptables</code> links, slot addressing, and teardown.
-                </p>
+            <a data-pages-path="flow/" href="./flow/" class="glass-card rounded-2xl p-5 sm:p-6 flex flex-col lg:flex-row gap-3 lg:gap-4 items-start">
+                <span class="icon-chip" aria-hidden="true"><i class="bi bi-diagram-3" aria-hidden="true"></i></span>
+                <span class="flex-1 min-w-0 self-stretch space-y-1.5">
+                    <span class="portal-head flex items-center justify-between gap-3">
+                        <span class="text-base font-bold">Animated Architecture &amp; Flow Map</span>
+                        <span class="text-sm font-semibold accent inline-flex items-center gap-1 shrink-0">Explore <i class="bi bi-arrow-right arrow-shift" aria-hidden="true"></i></span>
+                    </span>
+                    <span class="block text-sm muted-copy leading-relaxed">
+                        Watch every CryoSpawn procedure live—from VM creation, hibernation, and Ghost Proxy wake-on-traffic to <code class="font-mono">iptables</code> links, slot addressing, and teardown.
+                    </span>
+                </span>
             </a>
         </section>
 
         <!-- Animated Benchmark Showcase -->
-        <section id="benchmarks" class="space-y-5">
-            <div class="flex flex-wrap items-end justify-between gap-2">
+        <section id="benchmarks" class="space-y-5 sm:space-y-6 scroll-mt-6">
+            <div data-reveal class="flex flex-wrap items-end justify-between gap-3">
                 <div>
-                    <h2 class="text-xl font-bold tracking-tight">Measured Performance Showcase</h2>
-                    <p class="text-xs muted-copy mt-0.5">Real numbers measured on AMD Ryzen 7 5800HS (16 cores, 14.52 GB RAM, ext4, Linux 7.0).</p>
+                    <h2 class="section-title font-display text-3xl sm:text-5xl">Measured Performance Showcase</h2>
+                    <p class="text-sm muted-copy mt-1">Real numbers measured on AMD Ryzen 7 5800HS (16 cores, 14.52 GB RAM, ext4, Linux 7.0).</p>
                 </div>
-                <span class="text-[11px] font-mono muted-copy">1 vCPU &bull; 512 MiB RAM &bull; Ubuntu 24.04</span>
+                <span class="glass-card rounded-full px-3 py-1 text-xs font-mono muted-copy inline-flex items-center gap-1.5">
+                    <i class="bi bi-cpu" aria-hidden="true"></i>1 vCPU, 512 MiB RAM, Ubuntu 24.04
+                </span>
             </div>
 
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-                <div class="glass-card rounded-2xl p-5 space-y-3">
-                    <div class="flex items-center justify-between text-xs font-semibold muted-copy">
-                        <span>WARM SNAPSHOT WAKE</span>
-                        <span>POST /wake</span>
+            <div data-stagger class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 auto-rows-fr gap-4 sm:gap-5">
+                <div class="glass-card rounded-2xl p-4 sm:p-5 flex flex-col gap-2.5 sm:gap-3">
+                    <div class="flex flex-col gap-1 text-sm">
+                        <span class="font-semibold inline-flex items-center gap-2"><i class="bi bi-lightning-charge accent" aria-hidden="true"></i>Warm snapshot wake</span>
+                        <span class="font-mono text-xs muted-copy">POST /wake</span>
                     </div>
-                    <div class="text-3xl font-extrabold"><span class="count-up" data-target="7.41" data-decimals="2">0</span> <span class="text-base font-semibold muted-copy">ms</span></div>
+                    <div class="text-3xl sm:text-4xl font-extrabold tabular"><span class="count-up" data-target="7.41" data-decimals="2">7.41</span> <span class="text-base font-semibold muted-copy">ms</span></div>
                     <div class="fill-bar-track h-2 rounded-full overflow-hidden"><div class="fill-bar h-full rounded-full bg-emerald-500" data-width="96%"></div></div>
-                    <p class="text-xs muted-copy">Sub-10 ms Firecracker memory snapshot restore with 2 ms API socket polling.</p>
+                    <p class="text-sm muted-copy leading-relaxed">Sub-10 ms Firecracker memory snapshot restore with 2 ms API socket polling.</p>
                 </div>
 
-                <div class="glass-card rounded-2xl p-5 space-y-3">
-                    <div class="flex items-center justify-between text-xs font-semibold muted-copy">
-                        <span>GHOST PROXY AUTO-WAKE</span>
-                        <span>Hibernated &rarr; TCP Ready</span>
+                <div class="glass-card rounded-2xl p-4 sm:p-5 flex flex-col gap-2.5 sm:gap-3">
+                    <div class="flex flex-col gap-1 text-sm">
+                        <span class="font-semibold inline-flex items-center gap-2"><i class="bi bi-alarm accent" aria-hidden="true"></i>Ghost Proxy auto-wake</span>
+                        <span class="font-mono text-xs muted-copy">Hibernated <i class="bi bi-arrow-right" aria-hidden="true"></i> TCP ready</span>
                     </div>
-                    <div class="text-3xl font-extrabold"><span class="count-up" data-target="150.52" data-decimals="2">0</span> <span class="text-base font-semibold muted-copy">ms</span></div>
+                    <div class="text-3xl sm:text-4xl font-extrabold tabular"><span class="count-up" data-target="150.52" data-decimals="2">150.52</span> <span class="text-base font-semibold muted-copy">ms</span></div>
                     <div class="fill-bar-track h-2 rounded-full overflow-hidden"><div class="fill-bar h-full rounded-full bg-sky-500" data-width="92%"></div></div>
-                    <p class="text-xs muted-copy">End-to-end wake from 0 MB RAM to first guest response byte (no SSH handshake).</p>
+                    <p class="text-sm muted-copy leading-relaxed">End-to-end wake from 0 MB RAM to first guest response byte (no SSH handshake).</p>
                 </div>
 
-                <div class="glass-card rounded-2xl p-5 space-y-3">
-                    <div class="flex items-center justify-between text-xs font-semibold muted-copy">
-                        <span>GHOST PROXY THROUGHPUT</span>
-                        <span>0.41 ms p50 (10.3k peak)</span>
+                <div class="glass-card rounded-2xl p-4 sm:p-5 flex flex-col gap-2.5 sm:gap-3">
+                    <div class="flex flex-col gap-1 text-sm">
+                        <span class="font-semibold inline-flex items-center gap-2"><i class="bi bi-speedometer2 accent" aria-hidden="true"></i>Ghost Proxy throughput</span>
+                        <span class="font-mono text-xs muted-copy">0.41 ms p50 (10.3k peak)</span>
                     </div>
-                    <div class="text-3xl font-extrabold"><span class="count-up" data-target="2231.6" data-decimals="1">0</span> <span class="text-base font-semibold muted-copy">req/s</span></div>
+                    <div class="text-3xl sm:text-4xl font-extrabold tabular"><span class="count-up" data-target="2231.6" data-decimals="1">2231.6</span> <span class="text-base font-semibold muted-copy">req/s</span></div>
                     <div class="fill-bar-track h-2 rounded-full overflow-hidden"><div class="fill-bar h-full rounded-full bg-indigo-500" data-width="92%"></div></div>
-                    <p class="text-xs muted-copy"><code class="font-mono">epoll</code> + <code class="font-mono">EPOLLEXCLUSIVE</code> worker pool with single-flight wake &amp; 2,048 max connections.</p>
+                    <p class="text-sm muted-copy leading-relaxed"><code class="font-mono">epoll</code> + <code class="font-mono">EPOLLEXCLUSIVE</code> worker pool with single-flight wake &amp; 2,048 max connections.</p>
                 </div>
 
-                <div class="glass-card rounded-2xl p-5 space-y-3">
-                    <div class="flex items-center justify-between text-xs font-semibold muted-copy">
-                        <span>COLD BOOT (INSTANCE START)</span>
-                        <span>2,678 ms SSH</span>
+                <div class="glass-card rounded-2xl p-4 sm:p-5 flex flex-col gap-2.5 sm:gap-3">
+                    <div class="flex flex-col gap-1 text-sm">
+                        <span class="font-semibold inline-flex items-center gap-2"><i class="bi bi-power accent" aria-hidden="true"></i>Cold boot (instance start)</span>
+                        <span class="font-mono text-xs muted-copy">2,678 ms SSH</span>
                     </div>
-                    <div class="text-3xl font-extrabold"><span class="count-up" data-target="1500.06" data-decimals="2">0</span> <span class="text-base font-semibold muted-copy">ms</span></div>
+                    <div class="text-3xl sm:text-4xl font-extrabold tabular"><span class="count-up" data-target="1500.06" data-decimals="2">1500.06</span> <span class="text-base font-semibold muted-copy">ms</span></div>
                     <div class="fill-bar-track h-2 rounded-full overflow-hidden"><div class="fill-bar h-full rounded-full bg-cyan-500" data-width="80%"></div></div>
-                    <p class="text-xs muted-copy">Full Ubuntu 24.04 kernel boot with quiet serial args and kernel copy_file_range.</p>
+                    <p class="text-sm muted-copy leading-relaxed">Full Ubuntu 24.04 kernel boot with quiet serial args and kernel copy_file_range.</p>
                 </div>
 
-                <div class="glass-card rounded-2xl p-5 space-y-3">
-                    <div class="flex items-center justify-between text-xs font-semibold muted-copy">
-                        <span>INTER-VM L3 PING RTT</span>
-                        <span>/30 TAP Bridge</span>
+                <div class="glass-card rounded-2xl p-4 sm:p-5 flex flex-col gap-2.5 sm:gap-3">
+                    <div class="flex flex-col gap-1 text-sm">
+                        <span class="font-semibold inline-flex items-center gap-2"><i class="bi bi-arrow-left-right accent" aria-hidden="true"></i>Inter-VM L3 ping RTT</span>
+                        <span class="font-mono text-xs muted-copy">/30 TAP bridge</span>
                     </div>
-                    <div class="text-3xl font-extrabold"><span class="count-up" data-target="0.314" data-decimals="3">0</span> <span class="text-base font-semibold muted-copy">ms</span></div>
+                    <div class="text-3xl sm:text-4xl font-extrabold tabular"><span class="count-up" data-target="0.314" data-decimals="3">0.314</span> <span class="text-base font-semibold muted-copy">ms</span></div>
                     <div class="fill-bar-track h-2 rounded-full overflow-hidden"><div class="fill-bar h-full rounded-full bg-teal-500" data-width="94%"></div></div>
-                    <p class="text-xs muted-copy">Sub-millisecond VM-to-VM routing with AF_PACKET wake-on-packet for sleeping peers.</p>
+                    <p class="text-sm muted-copy leading-relaxed">Sub-millisecond VM-to-VM routing with AF_PACKET wake-on-packet for sleeping peers.</p>
                 </div>
 
-                <div class="glass-card rounded-2xl p-5 space-y-3">
-                    <div class="flex items-center justify-between text-xs font-semibold muted-copy">
-                        <span>HIBERNATED RAM SAVED</span>
-                        <span>512 MB &rarr; 0 MB</span>
+                <div class="glass-card rounded-2xl p-4 sm:p-5 flex flex-col gap-2.5 sm:gap-3">
+                    <div class="flex flex-col gap-1 text-sm">
+                        <span class="font-semibold inline-flex items-center gap-2"><i class="bi bi-memory accent" aria-hidden="true"></i>Hibernated RAM saved</span>
+                        <span class="font-mono text-xs muted-copy">512 MB <i class="bi bi-arrow-right" aria-hidden="true"></i> 0 MB</span>
                     </div>
-                    <div class="text-3xl font-extrabold"><span class="count-up" data-target="100" data-decimals="0">0</span><span class="text-base font-semibold muted-copy">% freed</span></div>
+                    <div class="text-3xl sm:text-4xl font-extrabold tabular"><span class="count-up" data-target="100" data-decimals="0">100</span><span class="text-base font-semibold muted-copy">% freed</span></div>
                     <div class="fill-bar-track h-2 rounded-full overflow-hidden"><div class="fill-bar h-full rounded-full bg-amber-500" data-width="100%"></div></div>
-                    <p class="text-xs muted-copy">Memory snapshots flush to disk in ~1.14 s; 0 bytes of host RAM consumed while asleep.</p>
+                    <p class="text-sm muted-copy leading-relaxed">Memory snapshots flush to disk in ~1.14 s; 0 bytes of host RAM consumed while asleep.</p>
                 </div>
             </div>
         </section>
 
         <!-- Platform Capacity & Architecture Numbers -->
-        <section class="glass-card rounded-2xl p-6 sm:p-8 space-y-6">
+        <section data-reveal class="glass-card rounded-2xl p-5 sm:p-8 space-y-6 sm:space-y-7">
             <div>
-                <h2 class="text-lg font-bold">Engine &amp; Capacity Specifications</h2>
-                <p class="text-xs muted-copy mt-0.5">Built for dense multi-tenant microVM orchestration on a single Linux host.</p>
+                <h2 class="section-title font-display text-[1.7rem] sm:text-4xl">Engine &amp; Capacity Specifications</h2>
+                <p class="text-sm muted-copy mt-1">Built for dense multi-tenant microVM orchestration on a single Linux host.</p>
             </div>
-            <div class="grid grid-cols-2 sm:grid-cols-4 gap-6 text-center">
-                <div>
-                    <div class="text-2xl sm:text-3xl font-extrabold"><span class="count-up" data-target="16384" data-decimals="0">0</span></div>
-                    <div class="text-xs muted-copy mt-1">Isolated <code class="font-mono">/30</code> Subnets</div>
+            <div class="stats-grid grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-6 sm:gap-6 sm:divide-x">
+                <div class="text-center sm:px-2" style="border-color:var(--card-border);">
+                    <i class="bi bi-diagram-2 text-xl accent" aria-hidden="true"></i>
+                    <div class="text-2xl sm:text-4xl font-extrabold tabular mt-1"><span class="count-up" data-target="16384" data-decimals="0">16,384</span></div>
+                    <div class="text-sm muted-copy mt-1">Isolated <code class="font-mono">/30</code> Subnets</div>
                 </div>
-                <div>
-                    <div class="text-2xl sm:text-3xl font-extrabold"><span class="count-up" data-target="2048" data-decimals="0">0</span></div>
-                    <div class="text-xs muted-copy mt-1">Concurrent Ghost Proxies</div>
+                <div class="text-center sm:px-2" style="border-color:var(--card-border);">
+                    <i class="bi bi-shuffle text-xl accent" aria-hidden="true"></i>
+                    <div class="text-2xl sm:text-4xl font-extrabold tabular mt-1"><span class="count-up" data-target="2048" data-decimals="0">2,048</span></div>
+                    <div class="text-sm muted-copy mt-1">Concurrent Ghost Proxies</div>
                 </div>
-                <div>
-                    <div class="text-2xl sm:text-3xl font-extrabold"><span class="count-up" data-target="512" data-decimals="0">0</span></div>
-                    <div class="text-xs muted-copy mt-1">Socket Accept Backlog</div>
+                <div class="text-center sm:px-2" style="border-color:var(--card-border);">
+                    <i class="bi bi-inboxes text-xl accent" aria-hidden="true"></i>
+                    <div class="text-2xl sm:text-4xl font-extrabold tabular mt-1"><span class="count-up" data-target="512" data-decimals="0">512</span></div>
+                    <div class="text-sm muted-copy mt-1">Socket Accept Backlog</div>
                 </div>
-                <div>
-                    <div class="text-2xl sm:text-3xl font-extrabold"><span class="count-up" data-target="32" data-decimals="0">0</span></div>
-                    <div class="text-xs muted-copy mt-1">Daemon HTTP Worker Threads</div>
+                <div class="text-center sm:px-2" style="border-color:var(--card-border);">
+                    <i class="bi bi-cpu text-xl accent" aria-hidden="true"></i>
+                    <div class="text-2xl sm:text-4xl font-extrabold tabular mt-1"><span class="count-up" data-target="32" data-decimals="0">32</span></div>
+                    <div class="text-sm muted-copy mt-1">Daemon HTTP Worker Threads</div>
                 </div>
             </div>
         </section>
 
         <!-- Features Grid -->
-        <section class="grid grid-cols-1 md:grid-cols-2 gap-5">
-            <div class="glass-card rounded-2xl p-6 space-y-2">
-                <div class="text-sm font-bold">🔐 Zero-Trust &amp; Cross-User Peering</div>
-                <p class="text-xs muted-copy leading-relaxed">
-                    Every VM lives in an isolated <code class="font-mono">/30</code> TAP subnet. Connect VMs across projects or share access with other users using single-use, SHA-256 hashed peering tokens—with mutual peer badges and instant revocation.
-                </p>
+        <section data-stagger class="grid grid-cols-1 md:grid-cols-2 auto-rows-fr gap-4 sm:gap-5">
+            <div class="glass-card rounded-2xl p-5 sm:p-6 flex flex-col lg:flex-row gap-3 lg:gap-4 items-start">
+                <span class="icon-chip" aria-hidden="true"><i class="bi bi-shield-lock" aria-hidden="true"></i></span>
+                <div class="self-stretch space-y-1.5">
+                    <h3 class="text-base font-bold">Zero-Trust &amp; Cross-User Peering</h3>
+                    <p class="text-sm muted-copy leading-relaxed">
+                        Every VM lives in an isolated <code class="font-mono">/30</code> TAP subnet. Connect VMs across projects or share access with other users using single-use, SHA-256 hashed peering tokens—with mutual peer badges and instant revocation.
+                    </p>
+                </div>
             </div>
-            <div class="glass-card rounded-2xl p-6 space-y-2">
-                <div class="text-sm font-bold">⏱️ Cron-Aligned Sleep &amp; Auto-Clock Sync</div>
-                <p class="text-xs muted-copy leading-relaxed">
-                    Schedule exact 5-field <code class="font-mono">wake_cron</code> and <code class="font-mono">sleep_cron</code> windows for background jobs. Woken VMs automatically resync their guest UTC clock over SSH so TLS, <code class="font-mono">apt</code>, and cron never drift.
-                </p>
+            <div class="glass-card rounded-2xl p-5 sm:p-6 flex flex-col lg:flex-row gap-3 lg:gap-4 items-start">
+                <span class="icon-chip" aria-hidden="true"><i class="bi bi-clock-history" aria-hidden="true"></i></span>
+                <div class="self-stretch space-y-1.5">
+                    <h3 class="text-base font-bold">Cron-Aligned Sleep &amp; Auto-Clock Sync</h3>
+                    <p class="text-sm muted-copy leading-relaxed">
+                        Schedule exact 5-field <code class="font-mono">wake_cron</code> and <code class="font-mono">sleep_cron</code> windows for background jobs. Woken VMs automatically resync their guest UTC clock over SSH so TLS, <code class="font-mono">apt</code>, and cron never drift.
+                    </p>
+                </div>
             </div>
-            <div class="glass-card rounded-2xl p-6 space-y-2">
-                <div class="text-sm font-bold">💻 Persistent <code class="font-mono">tmux</code> Multi-Tab Consoles</div>
-                <p class="text-xs muted-copy leading-relaxed">
-                    Open multiple <code class="font-mono">xterm.js</code> tabs across VMs. Closing a browser tab only detaches <code class="font-mono">ssh</code>—your builds and logs keep running inside <code class="font-mono">tmux</code>, even across hibernation.
-                </p>
+            <div class="glass-card rounded-2xl p-5 sm:p-6 flex flex-col lg:flex-row gap-3 lg:gap-4 items-start">
+                <span class="icon-chip" aria-hidden="true"><i class="bi bi-terminal" aria-hidden="true"></i></span>
+                <div class="self-stretch space-y-1.5">
+                    <h3 class="text-base font-bold">Persistent <code class="font-mono">tmux</code> Multi-Tab Consoles</h3>
+                    <p class="text-sm muted-copy leading-relaxed">
+                        Open multiple <code class="font-mono">xterm.js</code> tabs across VMs. Closing a browser tab only detaches <code class="font-mono">ssh</code>—your builds and logs keep running inside <code class="font-mono">tmux</code>, even across hibernation.
+                    </p>
+                </div>
             </div>
-            <div class="glass-card rounded-2xl p-6 space-y-2">
-                <div class="text-sm font-bold">💾 Elastic Ext4 Volumes &amp; Live Telemetry</div>
-                <p class="text-xs muted-copy leading-relaxed">
-                    Attach persistent <code class="font-mono">ext4</code> block volumes across VM lifecycles, expose HTTP/SSH over Ghost Proxy + Cloudflare Tunnel, and monitor live CPU, RAM RSS, TAP throughput, and sparse disk usage.
-                </p>
+            <div class="glass-card rounded-2xl p-5 sm:p-6 flex flex-col lg:flex-row gap-3 lg:gap-4 items-start">
+                <span class="icon-chip" aria-hidden="true"><i class="bi bi-device-hdd" aria-hidden="true"></i></span>
+                <div class="self-stretch space-y-1.5">
+                    <h3 class="text-base font-bold">Elastic Ext4 Volumes &amp; Live Telemetry</h3>
+                    <p class="text-sm muted-copy leading-relaxed">
+                        Attach persistent <code class="font-mono">ext4</code> block volumes across VM lifecycles, expose HTTP/SSH over Ghost Proxy + Cloudflare Tunnel, and monitor live CPU, RAM RSS, TAP throughput, and sparse disk usage.
+                    </p>
+                </div>
             </div>
         </section>
     </main>
 
-    <script>
-        function applyTheme(dark) {
-            document.documentElement.classList.toggle('moonlight', dark);
-            document.getElementById('theme-icon').textContent = dark ? '☀️' : '🌙';
-            document.getElementById('theme-label').textContent = dark ? 'Daylight' : 'Moonlight';
-            try { localStorage.setItem('cryospawn_theme', dark ? 'moonlight' : 'daylight'); } catch (_) {}
-        }
-        function toggleTheme() {
-            applyTheme(!document.documentElement.classList.contains('moonlight'));
-        }
-        (function initTheme() {
-            let saved = '';
-            try { saved = localStorage.getItem('cryospawn_theme') || ''; } catch (_) {}
-            if (saved === 'moonlight') applyTheme(true);
-        })();
+    <footer data-reveal class="max-w-6xl mx-auto px-4 sm:px-6 pb-8 sm:pb-10">
+        <div class="footer-bar glass-card rounded-2xl px-5 py-4 flex flex-wrap items-center justify-between gap-3 text-sm muted-copy">
+            <span class="inline-flex items-center gap-2"><img src="./favicon.svg" alt="" class="w-4 h-4 object-contain">CryoSpawn</span>
+            <nav class="flex flex-wrap gap-x-5 gap-y-2" aria-label="Footer">
+                <a data-pages-path="docs/" href="./docs/" class="nav-u inline-flex items-center gap-1.5"><i class="bi bi-journal-text" aria-hidden="true"></i>Docs</a>
+                <a data-pages-path="flow/" href="./flow/" class="nav-u inline-flex items-center gap-1.5"><i class="bi bi-diagram-3" aria-hidden="true"></i>Flow map</a>
+                <a data-pages-path="paper.pdf" href="./paper.pdf" download class="nav-u inline-flex items-center gap-1.5"><i class="bi bi-file-earmark-pdf" aria-hidden="true"></i>Paper</a>
+                <a href="https://github.com/NirjharDebnath/CryoSpawn" target="_blank" rel="noopener" class="nav-u inline-flex items-center gap-1.5"><i class="bi bi-github" aria-hidden="true"></i>GitHub</a>
+            </nav>
+        </div>
+    </footer>
 
-        const DEFAULT_LIVE_HOST = 'https://cryospawn.zibai.space';
-
-        function getConfiguredHostUrl() {
-            try {
-                const params = new URLSearchParams(window.location.search);
-                const paramHost = (params.get('host') || '').trim();
-                if (paramHost && /^https?:\/\//i.test(paramHost)) {
-                    const clean = paramHost.replace(/\/+$/, '');
-                    localStorage.setItem('cryospawn_host_url', clean);
-                    return clean;
-                }
-                const saved = (localStorage.getItem('cryospawn_host_url') || '').trim();
-                if (saved && /^https?:\/\//i.test(saved)) return saved.replace(/\/+$/, '');
-            } catch (_) {}
-            return DEFAULT_LIVE_HOST;
-        }
-
-        function getPagesRoot() {
-            if (window.location.protocol === 'file:') return './';
-            if (window.location.hostname.endsWith('github.io')) {
-                const seg = window.location.pathname.split('/').filter(Boolean)[0] || '';
-                return seg ? ('/' + seg + '/') : '/';
-            }
-            return '/';
-        }
-
-        function updatePortalLinks() {
-            const pagesRoot = getPagesRoot();
-            document.querySelectorAll('[data-pages-path]').forEach((el) => {
-                const rel = el.getAttribute('data-pages-path') || '';
-                el.setAttribute('href', pagesRoot + rel);
-            });
-        }
-
-        function setHostStatus(state, label) {
-            const dot = document.getElementById('host-status-dot');
-            const txt = document.getElementById('host-status-text');
-            if (dot) {
-                dot.className = 'w-2 h-2 rounded-full ' + (
-                    state === 'online' ? 'bg-emerald-500' : (state === 'offline' ? 'bg-slate-400' : 'bg-amber-400')
-                );
-            }
-            if (txt) txt.textContent = label;
-        }
-
-        function probeLiveHost() {
-            const hostBase = getConfiguredHostUrl();
-            const hostLabel = hostBase.replace(/^https?:\/\//i, '');
-            setHostStatus('checking', `Checking live host (${hostLabel})...`);
-            let settled = false;
-            const img = new Image();
-            const timer = setTimeout(() => {
-                if (settled) return;
-                settled = true;
-                setHostStatus('offline', `Host Offline (${hostLabel}) · Browsing static GitHub Pages`);
-            }, 3500);
-            img.onload = () => {
-                if (settled) return;
-                settled = true;
-                clearTimeout(timer);
-                setHostStatus('online', `Host Online · ${hostLabel}`);
-            };
-            img.onerror = () => {
-                if (settled) return;
-                settled = true;
-                clearTimeout(timer);
-                setHostStatus('offline', `Host Offline (${hostLabel}) · Browsing static GitHub Pages`);
-            };
-            img.src = `${hostBase}/favicon.svg?probe=${Date.now()}`;
-        }
-
-        function configureHostUrl() {
-            const current = getConfiguredHostUrl();
-            const next = window.prompt('Enter your live CryoSpawn host URL (e.g. https://cryospawn.zibai.space):', current);
-            if (!next) return;
-            const cleaned = next.trim().replace(/\/+$/, '');
-            if (!/^https?:\/\//i.test(cleaned)) {
-                alert('Please enter a valid http:// or https:// URL.');
-                return;
-            }
-            try { localStorage.setItem('cryospawn_host_url', cleaned); } catch (_) {}
-            probeLiveHost();
-        }
-
-        updatePortalLinks();
-        probeLiveHost();
-
-        // Count-up & filling bar animations
-        function animateNumbers() {
-            document.querySelectorAll('.fill-bar').forEach(bar => {
-                bar.style.width = bar.dataset.width || '100%';
-            });
-            document.querySelectorAll('.count-up').forEach(el => {
-                if (el.dataset.done) return;
-                el.dataset.done = '1';
-                const target = parseFloat(el.dataset.target || '0');
-                const dec = parseInt(el.dataset.decimals || '0', 10);
-                const start = performance.now();
-                const dur = 950;
-                function step(now) {
-                    const p = Math.min(1, (now - start) / dur);
-                    const eased = 1 - Math.pow(1 - p, 3);
-                    const val = target * eased;
-                    el.textContent = dec > 0 ? val.toFixed(dec) : Math.round(val).toLocaleString();
-                    if (p < 1) requestAnimationFrame(step);
-                    else el.textContent = dec > 0 ? target.toFixed(dec) : target.toLocaleString();
-                }
-                requestAnimationFrame(step);
-            });
-        }
-        if ('IntersectionObserver' in window) {
-            const obs = new IntersectionObserver((entries) => {
-                if (entries.some(e => e.isIntersecting)) { animateNumbers(); obs.disconnect(); }
-            }, { threshold: 0.1 });
-            const sec = document.getElementById('benchmarks');
-            if (sec) obs.observe(sec);
-            setTimeout(animateNumbers, 600);
-        } else {
-            animateNumbers();
-        }
-
-        // Gentle Snowfall (❄️ and ❅)
-        (function initSnow() {
-            if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-            const canvas = document.getElementById('snow-canvas');
-            const ctx = canvas && canvas.getContext('2d');
-            if (!ctx) return;
-            const resize = () => { canvas.width = window.innerWidth; canvas.height = window.innerHeight; };
-            resize();
-            window.addEventListener('resize', resize);
-            const flakes = Array.from({ length: 26 }, (_, i) => ({
-                x: Math.random() * canvas.width,
-                y: Math.random() * canvas.height,
-                size: 10 + Math.random() * 8,
-                vy: 0.25 + Math.random() * 0.4,
-                vx: (Math.random() - 0.5) * 0.25,
-                a: 0.3 + Math.random() * 0.35,
-                glyph: (i % 3 === 0) ? '❅' : '❄️'
-            }));
-            function tick() {
-                ctx.clearRect(0, 0, canvas.width, canvas.height);
-                const dark = document.documentElement.classList.contains('moonlight');
-                ctx.fillStyle = dark ? '#bae6fd' : '#7dd3fc';
-                for (const f of flakes) {
-                    f.y += f.vy;
-                    f.x += f.vx + Math.sin(f.y * 0.015) * 0.15;
-                    if (f.y > canvas.height + 16) { f.y = -16; f.x = Math.random() * canvas.width; }
-                    if (f.x > canvas.width + 16) f.x = -16;
-                    if (f.x < -16) f.x = canvas.width + 16;
-                    ctx.globalAlpha = f.a;
-                    ctx.font = `${f.size}px sans-serif`;
-                    ctx.fillText(f.glyph, f.x, f.y);
-                }
-                ctx.globalAlpha = 1;
-                requestAnimationFrame(tick);
-            }
-            requestAnimationFrame(tick);
-        })();
-    </script>
+    <script src="./assets/js/landing.js"></script>
 </body>
 </html>
