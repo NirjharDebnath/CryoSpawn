@@ -41,6 +41,7 @@ jobs:
         run: |
           mkdir -p _pages/flow _pages/docs
           cp public_website/index.html _pages/index.html
+          cp -r public_website/assets _pages/assets
           cp frontend/ui/favicon.svg _pages/favicon.svg
           cp -r public_website/flow/. _pages/flow/
           cp -r public_website/_zensical_site/. _pages/docs/
