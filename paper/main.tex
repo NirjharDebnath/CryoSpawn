@@ -1,112 +1,71 @@
-\documentclass[10pt,twocolumn]{article}
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts % allows \thanks in conference mode
 
-\usepackage[letterpaper,top=0.8in,bottom=0.85in,left=0.75in,right=0.75in,columnsep=0.28in]{geometry}
 \usepackage[T1]{fontenc}
 \usepackage[utf8]{inputenc}
-\usepackage{lmodern}   % supplies the typewriter face (lmtt)
-\usepackage{mathptmx}  % Times text + math (overrides roman family)
-\usepackage[scaled=0.92]{helvet}
+\usepackage{cite}
 \usepackage{amsmath,amssymb}
-\usepackage{booktabs,tabularx,array}
+\usepackage{tabularx,array}
 \usepackage{xcolor}
 \usepackage{tikz}
-\usetikzlibrary{arrows.meta,positioning,calc,shadows}
+\usetikzlibrary{arrows.meta,positioning,calc}
 \usepackage{pgfplots}
 \pgfplotsset{compat=1.18}
-\usepackage[font=small,labelfont=bf,labelsep=period,skip=5pt]{caption}
-\usepackage[shortlabels,inline]{enumitem}
-\usepackage[compact]{titlesec}
-\usepackage{microtype}
 \usepackage{url}
-\usepackage[hidelinks,breaklinks]{hyperref}
+\usepackage[hidelinks]{hyperref}
 
+% Colors used in the figures and tables
 \definecolor{primary}{RGB}{24,78,119}
 \definecolor{accent}{RGB}{14,116,144}
 \definecolor{ok}{RGB}{21,128,61}
 \definecolor{warn}{RGB}{180,83,9}
 \definecolor{danger}{RGB}{185,28,28}
-\definecolor{plum}{RGB}{109,40,217}
-\hypersetup{colorlinks=true,linkcolor=primary,citecolor=primary,urlcolor=primary}
-\urlstyle{tt}
 
-% ---- typography ------------------------------------------------------
-\setlength{\parindent}{1em}
-\setlength{\parskip}{0pt}
-\linespread{1.02}
-\tolerance=1200
-\emergencystretch=1.5em
-\hbadness=3000
-% allow line breaks after underscores inside \texttt{...}
+% Allow line breaks after underscores and in long identifiers
 \renewcommand{\_}{\textunderscore\allowbreak{}}
-\DeclareRobustCommand{\code}[1]{\texttt{#1}}
-\newcommand{\pk}{\textcolor{primary}{\textbf{PK}}\,}
-\newcommand{\fk}{\textcolor{orange!80!black}{\textbf{FK}}\,}
-\newcommand{\sm}{\fontsize{6.5}{8}\selectfont}
-% ---- ER diagram helpers ----
-\newcommand{\erbadge}[2]{\textcolor{#1}{\textbf{\fontsize{5.5}{6}\selectfont #2}}}
+\emergencystretch=1.5em
+
+% IEEE asks for a standard font in figures: identifiers use Times inside diagrams
+\tikzset{every picture/.append style={execute at begin picture={\let\texttt\textrm}}}
+\renewcommand{\arraystretch}{1.15}
+
+% Helpers for figures and tables
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcommand{\sm}{\footnotesize}
+\newcommand{\erbadge}[2]{\textcolor{#1}{\textbf{\scriptsize #2}}}
 \newcommand{\erPK}{\erbadge{primary}{PK}}
 \newcommand{\erFK}{\erbadge{orange!85!black}{FK}}
 \newcommand{\erUQ}{\erbadge{black!60}{UQ}}
 \newcommand{\att}[2]{\makebox[0.62cm][l]{#1}\texttt{#2}}
-\newcommand{\flowcat}[2]{\textcolor{#1}{\textbf{\scriptsize #2}}}
+\newcommand{\flowcat}[1]{\textbf{\scriptsize #1}}
 \newcommand{\pApi}{\ensuremath{P_{\text{api}}}}
 \newcommand{\pWeb}{\ensuremath{P_{\text{web}}}}
 \newcommand{\pAdm}{\ensuremath{P_{\text{adm}}}}
-\renewcommand{\ttdefault}{lmtt}
 
-\titleformat{\section}{\large\bfseries\color{primary}}{\thesection}{0.6em}{}
-\titleformat{\subsection}{\normalsize\bfseries\color{primary!85!black}}{\thesubsection}{0.6em}{}
-\titlespacing*{\section}{0pt}{1.1ex plus .4ex minus .2ex}{0.7ex plus .2ex}
-\titlespacing*{\subsection}{0pt}{0.9ex plus .3ex minus .2ex}{0.5ex plus .2ex}
-
-\setlist{nosep,leftmargin=*,itemsep=2pt,topsep=3pt,parsep=0pt}
-\setlist[enumerate]{leftmargin=1.6em}
-\setlist[itemize]{leftmargin=1.2em}
-
-\captionsetup[table]{position=top,aboveskip=4pt,belowskip=4pt}
-\captionsetup[figure]{position=bottom,aboveskip=5pt}
-\renewcommand{\arraystretch}{1.18}
-\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
-
-% ---- front matter ----------------------------------------------------
-\title{\vspace{-0.2in}\Large\bfseries CryoSpawn: Lightweight Single-Server Orchestration\\[2pt] for AWS Firecracker MicroVMs}
-\author{%
-  {\renewcommand{\arraystretch}{0.92}%
-  \begin{tabular}[t]{@{}c@{}}
-    \normalsize\textbf{Nirjhar Debnath}\\[1pt]
-    \small\textit{Dept.\ of Computer Science and Engineering}\\
-    \small\textit{Kalyani Government Engineering College}\\
-    \small Kalyani, West Bengal 741235, India\\
-    \small\texttt{nirjhardebnath2006@gmail.com}
-  \end{tabular}%
-  \hspace{2.2em}%
-  \begin{tabular}[t]{@{}c@{}}
-    \normalsize\textbf{Dwaipayan Datta}\\[1pt]
-    \small\textit{Dept.\ of Computer Science and Engineering}\\
-    \small\textit{Kalyani Government Engineering College}\\
-    \small Kalyani, West Bengal 741235, India\\
-    \small\texttt{dwaidatta@gmail.com}
-  \end{tabular}}\\[4pt]
-  \small\url{https://github.com/NirjharDebnath/CryoSpawn}}
-\date{}
+\title{CryoSpawn: Lightweight Single-Server Orchestration for AWS Firecracker MicroVMs%
+\thanks{Source code: \url{https://github.com/NirjharDebnath/CryoSpawn}}}
+\author{
+\IEEEauthorblockN{Nirjhar Debnath}
+\IEEEauthorblockA{\textit{Dept. of Computer Science and Engineering} \\
+\textit{Kalyani Government Engineering College}\\
+Kalyani, India \\
+nirjhardebnath2006@gmail.com}
+\and
+\IEEEauthorblockN{Dwaipayan Datta}
+\IEEEauthorblockA{\textit{Dept. of Computer Science and Engineering} \\
+\textit{Kalyani Government Engineering College}\\
+Kalyani, India \\
+dwaidatta@gmail.com}
+}
 
 \begin{document}
-\twocolumn[
-\begin{@twocolumnfalse}
-  \maketitle
-  \vspace{-1.6em}
-  \begin{center}
-  \begin{minipage}{0.88\textwidth}
-    \small
-    \noindent{\bfseries\color{primary}Abstract}\hspace{0.8em}%
-    \ignorespaces
+\bstctlcite{IEEEexample:BSTcontrol} % shorten long author lists to "et al."
+
+\maketitle
+
+\begin{abstract}
 AWS Firecracker provides hardware-virtualized MicroVMs with sub-second boot times and minimal memory overhead, making it well-suited for dense multi-tenant workloads. However, deploying Firecracker in practice often forces a trade-off between manual low-level management of TAP interfaces, routing, and VMM lifecycles, or heavyweight cluster orchestrators built for multi-node clouds. We present \textbf{CryoSpawn}, a lightweight, open-source MicroVM orchestrator designed specifically for single-server Linux systems. CryoSpawn separates execution and control across three local services: a C++17 VM daemon managing Firecracker processes and SQLite-backed state, a multi-tenant dashboard with resource quotas and WebSocket-based console access, and a host-wide administration plane. To maximize single-node density without sacrificing responsiveness, CryoSpawn automates per-VM \texttt{/30} point-to-point TAP networking and implements full-state VM hibernation---persisting guest memory and device state to disk before tearing down the hypervisor process. Incoming traffic is intercepted by local Unix-socket \emph{Ghost Proxies} that transparently resume hibernated MicroVMs on demand, paired with an idle-detection scheduler that reclaims unused capacity. In this technical report, we document CryoSpawn's end-to-end architecture, SQLite schema, REST/VMM APIs, networking and hibernation mechanics, and empirical performance on commodity Linux hardware.
-    \par
-  \end{minipage}
-  \end{center}
-  \vspace{0.6em}
-\end{@twocolumnfalse}
-]
+\end{abstract}
 
 \section{Introduction}
 \label{sec:intro}
@@ -128,7 +87,6 @@ In the Linux virtualization stack, KVM~\cite{kivity2007kvm} provides kernel-leve
 \subsection{Design Goals}
 CryoSpawn is guided by four primary design goals:
 \begin{enumerate}
-  \setlength{\itemsep}{2pt}\setlength{\parskip}{0pt}
   \item \textbf{Single-Server Simplicity:} Zero dependency on distributed consensus, external container runtimes, or multi-node schedulers; all state resides locally in SQLite Write-Ahead Logging (WAL) mode and host filesystems.
   \item \textbf{Strict Control/Execution Separation:} Isolate low-level VMM, TAP, \texttt{iptables}, and socket operations inside a compiled C++17 daemon bound to loopback (\texttt{127.0.0.1:\pApi}, configured via \texttt{CRYOSPAWN\_BACKEND\_PORT}), while keeping multi-tenant web interfaces in Python.
   \item \textbf{High Density via Hibernation:} Reclaim host RAM from idle MicroVMs by snapshotting full guest memory and device state to disk and terminating the Firecracker process.
@@ -138,14 +96,14 @@ CryoSpawn is guided by four primary design goals:
 \section{System Architecture}
 \label{sec:architecture}
 
-CryoSpawn decomposes host orchestration into three cooperating local services sharing a single SQLite database (\texttt{cryospawn.db}), optionally fronted by Nginx and Cloudflare Tunnel for external ingress (Figure~\ref{fig:arch} and Table~\ref{tab:services}). An interactive animated visualization of all 14 operational flows is published alongside the repository~\cite{cryospawn_flow}, and Appendix~\ref{app:flows} summarizes each sequential execution path.
+CryoSpawn decomposes host orchestration into three cooperating local services sharing a single SQLite database (\texttt{cryospawn.db}), optionally fronted by Nginx and Cloudflare Tunnel for external ingress (Fig.~\ref{fig:arch} and Table~\ref{tab:services}). An interactive animated visualization of all 14 operational flows is published alongside the repository~\cite{cryospawn_flow}, and Appendix~\ref{app:flows} summarizes each sequential execution path.
 
 \begin{figure}[!t]
   \centering
   \begin{tikzpicture}[
-    ing/.style={draw=accent, rounded corners=2pt, fill=accent!8, minimum height=0.8cm, align=center, font=\scriptsize, inner sep=3pt},
-    box/.style={draw=primary, rounded corners=2pt, fill=primary!7, minimum height=0.8cm, align=center, font=\scriptsize, inner sep=3pt},
-    vm/.style={draw=ok!80!black, dashed, rounded corners=2pt, fill=ok!6, minimum height=0.8cm, align=center, font=\scriptsize, inner sep=3pt},
+    ing/.style={draw=accent, rounded corners=2pt, fill=accent!8, minimum height=0.8cm, align=center, font=\footnotesize, inner sep=3pt},
+    box/.style={draw=primary, rounded corners=2pt, fill=primary!7, minimum height=0.8cm, align=center, font=\footnotesize, inner sep=3pt},
+    vm/.style={draw=ok!80!black, dashed, rounded corners=2pt, fill=ok!6, minimum height=0.8cm, align=center, font=\footnotesize, inner sep=3pt},
     arr/.style={-{Stealth[length=1.8mm]}, thick, draw=black!75}
   ]
     \node[ing, minimum width=5.2cm] (ingress) at (0,0) {Optional Ingress\\(Nginx / Cloudflare Tunnel)};
@@ -157,8 +115,8 @@ CryoSpawn decomposes host orchestration into three cooperating local services sh
 
     \draw[arr] (ingress.south) ++(-2.0,0) -- (frontend.north);
     \draw[arr] (ingress.south) ++(2.0,0) -- (admin.north);
-    \draw[arr] (frontend.south) -- node[left, font=\tiny, inner sep=2pt]{\texttt{X-\allowbreak{}Internal-\allowbreak{}Secret}} ($(daemon.north)+(-2.0,0)$);
-    \draw[arr] (admin.south) -- node[right, font=\tiny, inner sep=2pt]{\texttt{X-\allowbreak{}Internal-\allowbreak{}Secret}} ($(daemon.north)+(2.0,0)$);
+    \draw[arr] (frontend.south) -- node[left, font=\footnotesize, inner sep=2pt]{\texttt{X-\allowbreak{}Internal-\allowbreak{}Secret}} ($(daemon.north)+(-2.0,0)$);
+    \draw[arr] (admin.south) -- node[right, font=\footnotesize, inner sep=2pt]{\texttt{X-\allowbreak{}Internal-\allowbreak{}Secret}} ($(daemon.north)+(2.0,0)$);
     \draw[arr] ($(daemon.south)+(-2.0,0)$) -- (fc1.north);
     \draw[arr] ($(daemon.south)+(2.0,0)$) -- (fc2.north);
   \end{tikzpicture}
@@ -171,14 +129,12 @@ CryoSpawn decomposes host orchestration into three cooperating local services sh
   \centering
   \caption{CryoSpawn Control-Plane and Execution Services}
   \label{tab:services}
-  \begin{tabularx}{\textwidth}{@{}l l l Y@{}}
-    \toprule
-    \textbf{Service} & \textbf{Implementation} & \textbf{Bind Address} & \textbf{Primary Responsibilities} \\
-    \midrule
-    VM Daemon & \texttt{internal/} (C++17) & \texttt{127.0.0.1:\pApi} & Firecracker lifecycle, TAP/\texttt{/30} networking, \texttt{iptables}, Ghost Proxies, \texttt{AF\_PACKET} wake listener, SQLite state (\texttt{CRYOSPAWN\_BACKEND\_PORT}, default \texttt{9090}) \\
-    Tenant Frontend & \texttt{frontend/} (Flask) & \texttt{0.0.0.0:\pWeb} & User auth, projects, resource quotas, authenticated API proxy, \texttt{xterm.js} WebSocket SSH console (\texttt{CRYOSPAWN\_FRONTEND\_PORT}, default \texttt{8080}) \\
-    Host Admin & \texttt{admin/} (Flask) & \texttt{0.0.0.0:\pAdm} & Daemon lifecycle control, kernel/RootFS studio, global VM/quota management, SQLite inspection (\texttt{CRYOSPAWN\_ADMIN\_PORT}, default \texttt{9091}) \\
-    \bottomrule
+  \begin{tabularx}{\textwidth}{|l|l|l|Y|}
+    \hline
+    \textbf{Service} & \textbf{Implementation} & \textbf{Bind Address} & \textbf{Primary Responsibilities} \\ \hline
+    VM Daemon & \texttt{internal/} (C++17) & \texttt{127.0.0.1:\pApi} & Firecracker lifecycle, TAP/\texttt{/30} networking, \texttt{iptables}, Ghost Proxies, \texttt{AF\_PACKET} wake listener, SQLite state (\texttt{CRYOSPAWN\_BACKEND\_PORT}, default \texttt{9090}) \\ \hline
+    Tenant Frontend & \texttt{frontend/} (Flask) & \texttt{0.0.0.0:\pWeb} & User auth, projects, resource quotas, authenticated API proxy, \texttt{xterm.js} WebSocket SSH console (\texttt{CRYOSPAWN\_FRONTEND\_PORT}, default \texttt{8080}) \\ \hline
+    Host Admin & \texttt{admin/} (Flask) & \texttt{0.0.0.0:\pAdm} & Daemon lifecycle control, kernel/RootFS studio, global VM/quota management, SQLite inspection (\texttt{CRYOSPAWN\_ADMIN\_PORT}, default \texttt{9091}) \\ \hline
   \end{tabularx}
 \end{table*}
 
@@ -195,9 +151,8 @@ CryoSpawn protects against cross-tenant L3 lateral movement (\texttt{iptables} d
 
 CryoSpawn persists all control-plane and runtime state in a single SQLite database (\texttt{cryospawn.db}). To allow concurrent reads and safe writes across the C++ daemon, the tenant frontend, and the host admin panel, \texttt{internal/\allowbreak{}database.hpp} configures SQLite with a 5000\,ms busy timeout (\texttt{sqlite3\_busy\_timeout}), \texttt{PRAGMA journal\_mode = WAL}~\cite{sqlite_wal}, and \texttt{PRAGMA synchronous = NORMAL}, applying \texttt{0660} permissions to the database file and its \texttt{-wal} and \texttt{-shm} companions.
 
-Figure~\ref{fig:er} summarizes all eight tables across the C++ daemon and Python control planes:
+Fig.~\ref{fig:er} summarizes all eight tables across the C++ daemon and Python control planes:
 \begin{itemize}
-  \setlength{\itemsep}{2pt}\setlength{\parskip}{0pt}
   \item \textbf{Daemon-Owned Tables (\texttt{internal/\allowbreak{}database.hpp}):} \texttt{vms} tracks slot allocation, process IDs, lifecycle state, network addressing, and scheduling metadata; \texttt{volumes} tracks elastic \texttt{.ext4} block devices and their \texttt{attached\_vm\_id}; \texttt{network\_links} stores bidirectional VM-to-VM peering pairs; \texttt{peering\_tokens} stores SHA-256 hashed (\texttt{sha256\_hex()}) cross-user peering tokens with expiration and remaining-use counters; and \texttt{settings} stores key-value configuration such as \texttt{global\_idle\_timeout\_mins}.
   \item \textbf{Control-Plane Tables (\texttt{frontend/\allowbreak{}app.py}, \texttt{frontend/\allowbreak{}quotas.py}):} \texttt{users} stores salted password hashes and roles (seeding a default \texttt{admin} account on an empty database); \texttt{projects} groups VMs per owner; and \texttt{quotas} maintains a singleton configuration row (\texttt{id = 1}) enforcing per-user limits on total RootFS storage, per-VM RootFS size, elastic volume storage, and maximum VM count.
 \end{itemize}
@@ -205,12 +160,12 @@ Figure~\ref{fig:er} summarizes all eight tables across the C++ daemon and Python
 \begin{figure*}[!t]
   \centering
   \begin{tikzpicture}[
-    hdrd/.style={fill=primary, draw=primary, text=white, rounded corners=2pt, font=\scriptsize\bfseries, minimum height=0.55cm, inner sep=2pt, align=center},
-    hdrc/.style={fill=black!58, draw=black!58, text=white, rounded corners=2pt, font=\scriptsize\bfseries, minimum height=0.55cm, inner sep=2pt, align=center},
-    bodyd/.style={draw=primary, fill=primary!4, rounded corners=2pt, font=\fontsize{6.5}{9.4}\selectfont, align=left, inner xsep=5pt, inner ysep=4pt, anchor=north, drop shadow={opacity=0.18, shadow xshift=0.7pt, shadow yshift=-0.7pt, fill=black}},
-    bodyc/.style={draw=black!58, fill=black!3, rounded corners=2pt, font=\fontsize{6.5}{9.4}\selectfont, align=left, inner xsep=5pt, inner ysep=4pt, anchor=north, drop shadow={opacity=0.18, shadow xshift=0.7pt, shadow yshift=-0.7pt, fill=black}},
+    hdrd/.style={fill=primary, draw=primary, text=white, rounded corners=2pt, font=\footnotesize\bfseries, minimum height=0.55cm, inner sep=2pt, align=center},
+    hdrc/.style={fill=black!58, draw=black!58, text=white, rounded corners=2pt, font=\footnotesize\bfseries, minimum height=0.55cm, inner sep=2pt, align=center},
+    bodyd/.style={draw=primary, fill=primary!4, rounded corners=2pt, font=\footnotesize, align=left, inner xsep=5pt, inner ysep=4pt, anchor=north},
+    bodyc/.style={draw=black!58, fill=black!3, rounded corners=2pt, font=\footnotesize, align=left, inner xsep=5pt, inner ysep=4pt, anchor=north},
     rel/.style={thick, draw=black!70},
-    rlab/.style={font=\fontsize{6.5}{7}\selectfont, fill=white, inner sep=1.2pt, text=black!80, yshift=3.5pt}
+    rlab/.style={font=\footnotesize, fill=white, inner sep=1.2pt, text=black!80, yshift=3.5pt}
   ]
   % ---- crow's-foot notation (point = entity edge, angle = direction pointing away from the entity) ----
   \newcommand{\erone}[2]{\begin{scope}[shift={#1}, rotate=#2]\draw[rel] (0.14,-0.1)--(0.14,0.1); \draw[rel] (0.26,-0.1)--(0.26,0.1);\end{scope}}
@@ -219,13 +174,13 @@ Figure~\ref{fig:er} summarizes all eight tables across the C++ daemon and Python
 
   % ---------- control-plane entities (grey) ----------
   \node[hdrc, minimum width=3.5cm] (usersh) at (0,0) {\texttt{users}};
-  \node[bodyc, minimum width=3.5cm] (users) at (usersh.south) {\att{\erPK}{id}\\ \att{\erUQ}{username}\\ \att{}{password\_hash}\\ \att{}{role} {\scriptsize(\texttt{user}\,/\,\texttt{admin})}};
+  \node[bodyc, minimum width=3.5cm] (users) at (usersh.south) {\att{\erPK}{id}\\ \att{\erUQ}{username}\\ \att{}{password\_hash}\\ \att{}{role} {\footnotesize(\texttt{user}\,/\,\texttt{admin})}};
 
   \node[hdrc, minimum width=3.5cm] (projh) at (0,-3.2) {\texttt{projects}};
-  \node[bodyc, minimum width=3.5cm] (proj) at (projh.south) {\att{\erPK}{id}\\ \att{\erFK}{owner\_id}\\ \att{}{name}\\ \att{}{description}\\ \att{}{created\_at}\\ {\scriptsize\itshape UNIQUE(owner\_id, name)}};
+  \node[bodyc, minimum width=3.5cm] (proj) at (projh.south) {\att{\erPK}{id}\\ \att{\erFK}{owner\_id}\\ \att{}{name}\\ \att{}{description}\\ \att{}{created\_at}\\ {\footnotesize\itshape UNIQUE(owner\_id, name)}};
 
-  \node[hdrc, minimum width=3.5cm] (quoh) at (0,-7.45) {\texttt{quotas}\; {\fontsize{6}{7}\selectfont\mdseries(singleton)}};
-  \node[bodyc, minimum width=3.5cm] (quo) at (quoh.south) {\att{\erPK}{id} = 1\\ \att{}{rootfs\_soft\_limit\_gb}\hspace{4pt}{\scriptsize 20}\\ \att{}{rootfs\_hard\_limit\_gb}\hspace{4pt}{\scriptsize 40}\\ \att{}{max\_vm\_rootfs\_gb}\hspace{4pt}{\scriptsize 15}\\ \att{}{volumes\_hard\_limit\_gb}\hspace{4pt}{\scriptsize 30}\\ \att{}{max\_vms\_per\_user}\hspace{4pt}{\scriptsize 10}};
+  \node[hdrc, minimum width=3.5cm] (quoh) at (0,-7.45) {\texttt{quotas}\; {\footnotesize\mdseries(singleton)}};
+  \node[bodyc, minimum width=3.5cm] (quo) at (quoh.south) {\att{\erPK}{id} = 1\\ \att{}{rootfs\_soft\_limit\_gb}\hspace{4pt}{\footnotesize 20}\\ \att{}{rootfs\_hard\_limit\_gb}\hspace{4pt}{\footnotesize 40}\\ \att{}{max\_vm\_rootfs\_gb}\hspace{4pt}{\footnotesize 15}\\ \att{}{volumes\_hard\_limit\_gb}\hspace{4pt}{\footnotesize 30}\\ \att{}{max\_vms\_per\_user}\hspace{4pt}{\footnotesize 10}};
 
   % ---------- daemon-owned entities (blue) ----------
   \node[hdrd, minimum width=6.3cm] (vmsh) at (6.85,0) {\texttt{vms}};
@@ -248,16 +203,16 @@ Figure~\ref{fig:er} summarizes all eight tables across the C++ daemon and Python
     \end{tabular}};
 
   \node[hdrd, minimum width=3.7cm] (volh) at (13.95,0) {\texttt{volumes}};
-  \node[bodyd, minimum width=3.7cm] (vol) at (volh.south) {\att{\erPK}{id}\\ \att{}{uuid}\\ \att{}{name}\\ \att{}{size\_gb}\\ \att{\erFK}{owner\_id}\\ \att{\erFK}{attached\_vm\_id}\\ \hspace{0.62cm}{\scriptsize\itshape (\texttt{-1} if detached)}};
+  \node[bodyd, minimum width=3.7cm] (vol) at (volh.south) {\att{\erPK}{id}\\ \att{}{uuid}\\ \att{}{name}\\ \att{}{size\_gb}\\ \att{\erFK}{owner\_id}\\ \att{\erFK}{attached\_vm\_id}\\ \hspace{0.62cm}{\footnotesize\itshape (\texttt{-1} if detached)}};
 
   \node[hdrd, minimum width=3.7cm] (nlh) at (13.95,-3.35) {\texttt{network\_links}};
-  \node[bodyd, minimum width=3.7cm] (nl) at (nlh.south) {\att{\erPK}{id}\\ \att{\erFK}{owner\_id}\\ \att{}{project\_name}\\ \att{\erFK}{vm1\_id}\\ \att{\erFK}{vm2\_id}\\ {\scriptsize\itshape UNIQUE(vm1\_id, vm2\_id)}};
+  \node[bodyd, minimum width=3.7cm] (nl) at (nlh.south) {\att{\erPK}{id}\\ \att{\erFK}{owner\_id}\\ \att{}{project\_name}\\ \att{\erFK}{vm1\_id}\\ \att{\erFK}{vm2\_id}\\ {\footnotesize\itshape UNIQUE(vm1\_id, vm2\_id)}};
 
   \node[hdrd, minimum width=3.9cm] (pth) at (6.85,-7.45) {\texttt{peering\_tokens}};
-  \node[bodyd, minimum width=3.9cm] (pt) at (pth.south) {\att{\erPK}{id}\\ \att{\erUQ}{token\_hash}\hspace{4pt}{\scriptsize SHA-256}\\ \att{\erFK}{target\_vm\_id}\\ \att{\erFK}{owner\_id}\\ \att{}{expires\_at}\\ \att{}{uses\_left}\\ \att{}{created\_at}};
+  \node[bodyd, minimum width=3.9cm] (pt) at (pth.south) {\att{\erPK}{id}\\ \att{\erUQ}{token\_hash}\hspace{4pt}{\footnotesize SHA-256}\\ \att{\erFK}{target\_vm\_id}\\ \att{\erFK}{owner\_id}\\ \att{}{expires\_at}\\ \att{}{uses\_left}\\ \att{}{created\_at}};
 
-  \node[hdrd, minimum width=3.7cm] (seth) at (13.95,-7.45) {\texttt{settings}\; {\fontsize{6}{7}\selectfont\mdseries(key--value)}};
-  \node[bodyd, minimum width=3.7cm] (set) at (seth.south) {\att{\erPK}{key}\\ \att{}{value}\\ {\scriptsize\itshape e.g.\ global\_idle\_timeout\_mins}};
+  \node[hdrd, minimum width=3.7cm] (seth) at (13.95,-7.45) {\texttt{settings}\; {\footnotesize\mdseries(key--value)}};
+  \node[bodyd, minimum width=3.7cm] (set) at (seth.south) {\att{\erPK}{key}\\ \att{}{value}\\ {\footnotesize\itshape e.g.\ global\_idle\_timeout\_mins}};
 
   % ---------- relationships ----------
   % users 1 -- N vms
@@ -282,10 +237,10 @@ Figure~\ref{fig:er} summarizes all eight tables across the C++ daemon and Python
 
   \vspace{0pt}
   {\footnotesize
-  \tikz[baseline=-0.6ex]\node[fill=primary, minimum width=0.5cm, minimum height=0.22cm, rounded corners=1pt]{};\ Daemon-owned (\texttt{database.hpp})\quad
-  \tikz[baseline=-0.6ex]\node[fill=black!58, minimum width=0.5cm, minimum height=0.22cm, rounded corners=1pt]{};\ Control-plane (\texttt{frontend/})\quad
-  \erPK\ primary key\quad \erFK\ logical reference\quad \erUQ\ unique\quad
-  \tikz[baseline=-0.6ex]{\draw[thick,black!70](0,0)--(0.5,0); \draw[thick,black!70](0.08,-0.08)--(0.08,0.08);\draw[thick,black!70](0.15,-0.08)--(0.15,0.08);}\ one\quad
+  \tikz[baseline=-0.6ex]\node[fill=primary, minimum width=0.5cm, minimum height=0.22cm, rounded corners=1pt]{};\ Daemon-owned (\texttt{database.hpp})\enspace
+  \tikz[baseline=-0.6ex]\node[fill=black!58, minimum width=0.5cm, minimum height=0.22cm, rounded corners=1pt]{};\ Control-plane (\texttt{frontend/})\enspace
+  \erPK\ primary key\enspace \erFK\ logical reference\enspace \erUQ\ unique\enspace
+  \tikz[baseline=-0.6ex]{\draw[thick,black!70](0,0)--(0.5,0); \draw[thick,black!70](0.08,-0.08)--(0.08,0.08);\draw[thick,black!70](0.15,-0.08)--(0.15,0.08);}\ one\enspace
   \tikz[baseline=-0.6ex]{\draw[thick,black!70](0,0)--(0.5,0); \draw[thick,black!70](0.3,0)--(0,0.1);\draw[thick,black!70](0.3,0)--(0,-0.1); \draw[thick,black!70,fill=white](0.38,0) circle (0.055);}\ zero or many\par
   \vspace{1pt}
   Every \texttt{owner\_id} column (in \texttt{vms}, \texttt{projects}, \texttt{volumes}, \texttt{network\_links}, \texttt{peering\_tokens}) references \texttt{users.id}.\par}
@@ -299,7 +254,7 @@ Figure~\ref{fig:er} summarizes all eight tables across the C++ daemon and Python
 \subsection{Daemon Startup, Process Lifecycle, and Recovery}
 The C++17 daemon (\texttt{internal/\allowbreak{}main.cpp}, \texttt{server.hpp}) uses \texttt{httplib::\allowbreak{}Server} to expose a RESTful control plane on \texttt{127.0.0.1:\pApi}. At startup, it parses \texttt{--kernel}, \texttt{--rootfs}, and \texttt{--port} flags (falling back to \texttt{CRYOSPAWN\_BACKEND\_PORT}), initializes baseline \texttt{iptables} rules, creates \texttt{instances/} and \texttt{volumes/} if absent, and invokes \texttt{reconcile\_state()} to synchronize persisted \texttt{vms} rows with live host processes.
 
-Firecracker instances are spawned via \texttt{fork()}, \texttt{execlp()}, and \texttt{setsid()} so that running MicroVMs survive daemon restarts. During \texttt{reconcile\_state()}, the daemon probes recorded PIDs with \texttt{kill(pid, 0)}: live Firecracker processes are re-adopted and their Ghost Proxy listeners are restored, whereas dead non-hibernated VMs undergo \texttt{cleanup\_vm\_resources()}. Figure~\ref{fig:lifecycle} illustrates the complete MicroVM state machine across creation, hibernation, wake, restart, and teardown.
+Firecracker instances are spawned via \texttt{fork()}, \texttt{execlp()}, and \texttt{setsid()} so that running MicroVMs survive daemon restarts. During \texttt{reconcile\_state()}, the daemon probes recorded PIDs with \texttt{kill(pid, 0)}: live Firecracker processes are re-adopted and their Ghost Proxy listeners are restored, whereas dead non-hibernated VMs undergo \texttt{cleanup\_vm\_resources()}. Fig.~\ref{fig:lifecycle} illustrates the complete MicroVM state machine across creation, hibernation, wake, restart, and teardown.
 
 \begin{figure}[!t]
   \centering
@@ -309,14 +264,14 @@ Firecracker instances are spawned via \texttt{fork()}, \texttt{execlp()}, and \t
     wst/.style={draw=warn, rounded corners=2pt, fill=warn!8, minimum width=1.7cm, minimum height=0.7cm, align=center, font=\small, inner sep=3pt},
     term/.style={draw=danger, dashed, rounded corners=2pt, fill=danger!6, minimum width=1.5cm, minimum height=0.7cm, align=center, font=\small, inner sep=3pt},
     arr/.style={-{Stealth[length=1.8mm]}, thick, draw=black!75},
-    lab/.style={font=\fontsize{6.5}{7}\selectfont, inner sep=1.5pt}
+    lab/.style={font=\footnotesize, inner sep=1.5pt}
   ]
     \node[st]   (rst)  at (3.2,1.9)   {\texttt{restarting}};
     \node[st]   (boot) at (0,0)       {\texttt{booting}};
     \node[okst] (run)  at (3.25,0)     {\texttt{running}};
-    \node[term] (rem)  at (6.8,0)     {\texttt{removed}\\{\scriptsize (freed)}};
+    \node[term] (rem)  at (6.8,0)     {\texttt{removed}\\{\footnotesize (freed)}};
     \node[wst]  (wake) at (0,-2.0)    {\texttt{waking}};
-    \node[wst]  (hib)  at (3.2,-2.0)  {\texttt{hibernated}\\{\scriptsize (0 RAM / 0 CPU)}};
+    \node[wst]  (hib)  at (3.2,-2.0)  {\texttt{hibernated}\\{\footnotesize (0 RAM / 0 CPU)}};
 
     \draw[arr] (boot) -- node[lab, above]{InstanceStart} (run);
     \draw[arr] (run) -- node[lab, right]{\texttt{reboot\_vm}} (rst);
@@ -338,16 +293,14 @@ To drive Firecracker without spawning external CLI tools per API call, \texttt{i
   \centering
   \caption{Daemon HTTP Control API (\texttt{internal/\allowbreak{}server.hpp}) and Firecracker VMM Socket Endpoints (\texttt{internal/\allowbreak{}api.hpp})}
   \label{tab:api}
-  \begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{0.10\textwidth} >{\raggedright\arraybackslash}p{0.34\textwidth} Y@{}}
-    \toprule
-    \textbf{Subsystem} & \textbf{Daemon HTTP Endpoints (\texttt{:\pApi})} & \textbf{Behavior and Firecracker Socket Calls} \\
-    \midrule
-    VM Lifecycle & \texttt{GET/\allowbreak{}POST /api/\allowbreak{}vms}, \texttt{GET/\allowbreak{}DELETE /api/\allowbreak{}vms/:id}, \texttt{POST .../start}, \texttt{.../wake}, \texttt{.../restart}, \texttt{.../hibernate} & Spawns Firecracker (\texttt{setsid()}), configures \texttt{PUT /boot-source}, \texttt{/drives/\allowbreak{}rootfs}, \texttt{/network-interfaces/\allowbreak{}eth0}, \texttt{/machine-config}, starts via \texttt{PUT /actions} (\texttt{InstanceStart}); hibernates via \texttt{PATCH /vm} (\texttt{Paused}) + \texttt{PUT /snapshot/\allowbreak{}create} (\texttt{Full}); restores via \texttt{PUT /snapshot/\allowbreak{}load} + \texttt{PATCH /vm} (\texttt{Resumed}). \\
-    Ports \& Proxies & \texttt{PATCH /api/\allowbreak{}vms/:id/\allowbreak{}ports}, \texttt{POST /api/\allowbreak{}vms/:id/\allowbreak{}proxy} & Dynamically toggles SSH/HTTP/HTTPS Ghost Proxies, host TCP port exposure, and \texttt{allow\_interproject\_routing}. \\
-    Scheduling & \texttt{POST /api/\allowbreak{}vms/:id/\allowbreak{}schedule}, \texttt{GET/\allowbreak{}POST /api/\allowbreak{}settings/\allowbreak{}idle} & Configures per-VM \texttt{idle\_timeout\_mins}, \texttt{wake\_cron}, \texttt{sleep\_cron}, admin \texttt{prevent\_hibernation}, and global idle timeout. \\
-    Links \& Peering & \texttt{GET/\allowbreak{}POST/\allowbreak{}DELETE /api/\allowbreak{}links}, \texttt{POST .../peering-token}, \texttt{GET .../peering-tokens}, \texttt{DELETE /api/\allowbreak{}peering-tokens/:id}, \texttt{POST /api/\allowbreak{}links/\allowbreak{}redeem} & Enforces same-owner/project (or \texttt{allow\_interproject\_routing}) and installs/removes reciprocal \texttt{iptables} rules; generates and redeems SHA-256 cross-user peering tokens. \\
-    Elastic Volumes & \texttt{GET/\allowbreak{}POST /api/\allowbreak{}volumes}, \texttt{GET/\allowbreak{}DELETE /api/\allowbreak{}volumes/:id}, \texttt{POST .../attach}, \texttt{.../detach} & Creates sparse \texttt{ext4} images (\texttt{volumes/\allowbreak{}vol\_<id>.ext4}); attaches/detaches via \texttt{PUT /drives/\allowbreak{}vol\_<id>} (calling \texttt{reboot\_vm()} if the target VM is running). \\
-    \bottomrule
+  \begin{tabularx}{\textwidth}{|>{\raggedright\arraybackslash}p{0.10\textwidth}|>{\raggedright\arraybackslash}p{0.34\textwidth}|Y|}
+    \hline
+    \textbf{Subsystem} & \textbf{Daemon HTTP Endpoints (\texttt{:\pApi})} & \textbf{Behavior and Firecracker Socket Calls} \\ \hline
+    VM Lifecycle & \texttt{GET/\allowbreak{}POST /api/\allowbreak{}vms}, \texttt{GET/\allowbreak{}DELETE /api/\allowbreak{}vms/:id}, \texttt{POST .../start}, \texttt{.../wake}, \texttt{.../restart}, \texttt{.../hibernate} & Spawns Firecracker (\texttt{setsid()}), configures \texttt{PUT /boot-source}, \texttt{/drives/\allowbreak{}rootfs}, \texttt{/network-interfaces/\allowbreak{}eth0}, \texttt{/machine-config}, starts via \texttt{PUT /actions} (\texttt{InstanceStart}); hibernates via \texttt{PATCH /vm} (\texttt{Paused}) + \texttt{PUT /snapshot/\allowbreak{}create} (\texttt{Full}); restores via \texttt{PUT /snapshot/\allowbreak{}load} + \texttt{PATCH /vm} (\texttt{Resumed}). \\ \hline
+    Ports \& Proxies & \texttt{PATCH /api/\allowbreak{}vms/:id/\allowbreak{}ports}, \texttt{POST /api/\allowbreak{}vms/:id/\allowbreak{}proxy} & Dynamically toggles SSH/HTTP/HTTPS Ghost Proxies, host TCP port exposure, and \texttt{allow\_interproject\_routing}. \\ \hline
+    Scheduling & \texttt{POST /api/\allowbreak{}vms/:id/\allowbreak{}schedule}, \texttt{GET/\allowbreak{}POST /api/\allowbreak{}settings/\allowbreak{}idle} & Configures per-VM \texttt{idle\_timeout\_mins}, \texttt{wake\_cron}, \texttt{sleep\_cron}, admin \texttt{prevent\_hibernation}, and global idle timeout. \\ \hline
+    Links \& Peering & \texttt{GET/\allowbreak{}POST/\allowbreak{}DELETE /api/\allowbreak{}links}, \texttt{POST .../peering-token}, \texttt{GET .../peering-tokens}, \texttt{DELETE /api/\allowbreak{}peering-tokens/:id}, \texttt{POST /api/\allowbreak{}links/\allowbreak{}redeem} & Enforces same-owner/project (or \texttt{allow\_interproject\_routing}) and installs/removes reciprocal \texttt{iptables} rules; generates and redeems SHA-256 cross-user peering tokens. \\ \hline
+    Elastic Volumes & \texttt{GET/\allowbreak{}POST /api/\allowbreak{}volumes}, \texttt{GET/\allowbreak{}DELETE /api/\allowbreak{}volumes/:id}, \texttt{POST .../attach}, \texttt{.../detach} & Creates sparse \texttt{ext4} images (\texttt{volumes/\allowbreak{}vol\_<id>.ext4}); attaches/detaches via \texttt{PUT /drives/\allowbreak{}vol\_<id>} (calling \texttt{reboot\_vm()} if the target VM is running). \\ \hline
   \end{tabularx}
 \end{table*}
 
@@ -364,32 +317,31 @@ To provide deterministic, conflict-free IP addressing without an external IPAM d
 
 In \texttt{internal/\allowbreak{}network.hpp}, all \texttt{ip}, \texttt{iptables}, and \texttt{sysctl} invocations execute directly via \texttt{fork()} and \texttt{execvp()} (\texttt{run\_net\_exec()}) to avoid shell injection. CryoSpawn enables \texttt{net.ipv4.ip\_forward=1}, applies outbound \texttt{MASQUERADE}, and enforces a zero-trust isolation posture:
 \begin{enumerate}
-  \setlength{\itemsep}{2pt}\setlength{\parskip}{0pt}
   \item \texttt{DROP}s un-NATed \texttt{cryo+} $\rightarrow$ \texttt{cryo+} forwarding across \texttt{172.16.0.0/16}.
   \item \texttt{REJECT}s \texttt{cryo+} traffic targeting private LAN ranges (\texttt{192.168.0.0/16} and \texttt{10.0.0.0/8}) with \texttt{icmp-port-unreachable}.
   \item \texttt{REJECT}s host-bound \texttt{INPUT} on \texttt{cryo+} except \texttt{RELATED,ESTABLISHED} flows.
 \end{enumerate}
 When two VMs are linked via \texttt{network\_links} (requiring same owner and project unless \texttt{allow\_interproject\_routing} is enabled on both, or via a redeemed \texttt{peering\_token}), \texttt{link\_taps()} inserts bidirectional \texttt{FORWARD ACCEPT} rules at position~1 alongside two \texttt{POSTROUTING MASQUERADE} rules on \texttt{172.16.0.0/16} so guest kernels accept cross-subnet packets. Optional host port forwarding uses \texttt{PREROUTING DNAT} (\texttt{expose\_vm\_port()}).
 
-To support transparent wake-on-packet for linked VMs, \texttt{internal/\allowbreak{}wake\_listener.hpp} (when running as root) opens a raw \texttt{AF\_PACKET} socket (\texttt{ETH\_P\_IP}), polling at 500\,ms intervals, filtering out \texttt{PACKET\_OUTGOING} frames and packets under 34 bytes, and tracking \texttt{hibernated\_ips\_} and \texttt{waking\_ips\_}. Upon matching a packet, \texttt{handle\_wake\_packet()} in \texttt{orchestrator.hpp} verifies that an explicit \texttt{network\_links} record exists between source and destination before waking the hibernated peer on a detached thread. Figure~\ref{fig:net_flow} summarizes how baseline isolation, outbound NAT, explicit VM-to-VM linking, and \texttt{AF\_PACKET} wake-on-packet interact inside the host kernel.
+To support transparent wake-on-packet for linked VMs, \texttt{internal/\allowbreak{}wake\_listener.hpp} (when running as root) opens a raw \texttt{AF\_PACKET} socket (\texttt{ETH\_P\_IP}), polling at 500\,ms intervals, filtering out \texttt{PACKET\_OUTGOING} frames and packets under 34 bytes, and tracking \texttt{hibernated\_ips\_} and \texttt{waking\_ips\_}. Upon matching a packet, \texttt{handle\_wake\_packet()} in \texttt{orchestrator.hpp} verifies that an explicit \texttt{network\_links} record exists between source and destination before waking the hibernated peer on a detached thread. Fig.~\ref{fig:net_flow} summarizes how baseline isolation, outbound NAT, explicit VM-to-VM linking, and \texttt{AF\_PACKET} wake-on-packet interact inside the host kernel.
 
 \begin{figure*}[!t]
   \centering
   \begin{tikzpicture}[
-    box/.style={draw=primary, rounded corners=2pt, fill=primary!6, minimum height=0.8cm, align=center, font=\scriptsize, inner sep=3pt},
-    vm/.style={draw=black!70, dashed, rounded corners=2pt, fill=black!3, minimum height=0.8cm, align=center, font=\scriptsize, inner sep=3pt},
-    blk/.style={draw=black!65, rounded corners=2pt, fill=black!5, minimum height=0.8cm, align=center, font=\scriptsize, inner sep=3pt},
-    sm/.style={font=\fontsize{6.5}{8}\selectfont},
+    box/.style={draw=primary, rounded corners=2pt, fill=primary!6, minimum height=0.8cm, align=center, font=\footnotesize, inner sep=3pt},
+    vm/.style={draw=black!70, dashed, rounded corners=2pt, fill=black!3, minimum height=0.8cm, align=center, font=\footnotesize, inner sep=3pt},
+    blk/.style={draw=black!65, rounded corners=2pt, fill=black!5, minimum height=0.8cm, align=center, font=\footnotesize, inner sep=3pt},
+    sm/.style={font=\footnotesize},
     arr/.style={-{Stealth[length=1.8mm]}, thick, draw=black!75},
     darr/.style={-{Stealth[length=1.8mm]}, thick, dashed, draw=black!65},
-    lab/.style={font=\fontsize{6.5}{7.5}\selectfont, fill=white, inner sep=1.5pt}
+    lab/.style={font=\footnotesize, fill=white, inner sep=1.5pt}
   ]
     \node[vm,  minimum width=3.0cm] (vma)  at (0, 1.5)  {MicroVM A\\[1pt]{\sm \texttt{172.16.0.2/30}}};
     \node[box, minimum width=2.6cm] (tapa) at (4.2, 1.5) {TAP \texttt{cryo-<A>}\\[1pt]{\sm \texttt{172.16.0.1/30}}};
     \node[vm,  minimum width=3.0cm] (vmb)  at (0, -1.5) {MicroVM B (or hibernated)\\[1pt]{\sm \texttt{172.16.0.6/30}}};
     \node[box, minimum width=2.6cm] (tapb) at (4.2, -1.5) {TAP \texttt{cryo-<B>}\\[1pt]{\sm \texttt{172.16.0.5/30}}};
 
-    \node[box, minimum width=4.8cm, minimum height=2.7cm] (nf) at (9.4, 0) {\textbf{Host Netfilter (\texttt{iptables})}\\[3pt]{\sm \texttt{ip\_forward=1} $\cdot$ outbound \texttt{MASQUERADE}}\\[1pt]{\sm Baseline: \texttt{DROP} \texttt{cryo+} $\rightarrow$ \texttt{cryo+}}\\[1pt]{\sm Baseline: \texttt{REJECT} \texttt{192.168/16}, \texttt{10/8}}\\[1pt]{\sm Linked (\texttt{link\_taps}): \texttt{ACCEPT} + \texttt{MASQUERADE}}};
+    \node[box, minimum width=4.8cm, minimum height=2.7cm] (nf) at (9.4, 0) {\textbf{Host Netfilter (\texttt{iptables})}\\[3pt]{\sm \texttt{ip\_forward=1} $\cdot$ outbound \texttt{MASQUERADE}}\\[1pt]{\sm Baseline: \texttt{DROP} \texttt{cryo+} $\rightarrow$ \texttt{cryo+}}\\[1pt]{\sm Baseline: \texttt{REJECT} \texttt{192.168/16}, \texttt{10/8}}\\[1pt]{\sm Linked (\texttt{link\_taps}):}\\[1pt]{\sm \texttt{ACCEPT} + \texttt{MASQUERADE}}};
 
     \node[blk, minimum width=4.8cm, minimum height=1.0cm] (af) at (9.4, -3.5) {\texttt{AF\_PACKET} (\texttt{wake\_listener.hpp})\\[1pt]{\sm root raw socket $\cdot$ 500\,ms poll $\cdot$ wakes linked VM B}};
 
@@ -415,19 +367,19 @@ Hibernation pauses the guest (\texttt{PATCH /vm}) and writes a full memory and d
 
 To keep hibernated VMs reachable on ports \texttt{22}, \texttt{80}, and \texttt{443}, \texttt{internal/\allowbreak{}proxy.hpp} runs \emph{Ghost Proxies} listening on \texttt{/tmp/\allowbreak{}cryo-<hex>\_<port>.sock} (\texttt{0666}, with legacy symlinks at \texttt{/tmp/\allowbreak{}cryo\_vm\_<slot\_id>\_<port>.sock}) and optional TCP listeners on \texttt{0.0.0.0:(2200 + slot\_id)}. Instead of spawning a thread per connection, the proxy multiplexes non-blocking client and upstream sockets across an \texttt{epoll}~\cite{gammo2004epoll} worker pool; listening sockets use \texttt{EPOLLEXCLUSIVE} (with a 512-entry \texttt{listen()} backlog) to avoid kernel \texttt{accept()} thundering herds.
 
-To prevent application-level wake stampedes on hibernated VMs, incoming connections enter a per-VM single-flight wake waiting room (\texttt{run\_single\_flight\_wake()}). Only the first waiter triggers \texttt{wake\_cb(vm\_id)} and probes \texttt{vm\_ip:vm\_port} via non-blocking \texttt{SOCK\_NONBLOCK} sockets (up to $250 \times 40\,\text{ms}$), while concurrent waiters queue until the guest accepts traffic. Active connections track independent read and write half-close states (\texttt{rd\_open}/\texttt{wr\_open}) so buffered responses flush cleanly on \texttt{SHUT\_WR}, relaying via \texttt{epoll} in 32\,KB chunks (\texttt{RELAY\_BUF\_CHUNK = 32768}, 30\,s idle timeout) up to \texttt{MAX\_PROXY\_CONNECTIONS = 2048}. Figure~\ref{fig:ghost_proxy} details Ghost Proxy's internal dispatch paths, and Figure~\ref{fig:seq_wake} traces the end-to-end lifecycle across creation, hibernation, and auto-wake.
+To prevent application-level wake stampedes on hibernated VMs, incoming connections enter a per-VM single-flight wake waiting room (\texttt{run\_single\_flight\_wake()}). Only the first waiter triggers \texttt{wake\_cb(vm\_id)} and probes \texttt{vm\_ip:vm\_port} via non-blocking \texttt{SOCK\_NONBLOCK} sockets (up to $250 \times 40\,\text{ms}$), while concurrent waiters queue until the guest accepts traffic. Active connections track independent read and write half-close states (\texttt{rd\_open}/\texttt{wr\_open}) so buffered responses flush cleanly on \texttt{SHUT\_WR}, relaying via \texttt{epoll} in 32\,KB chunks (\texttt{RELAY\_BUF\_CHUNK = 32768}, 30\,s idle timeout) up to \texttt{MAX\_PROXY\_CONNECTIONS = 2048}. Fig.~\ref{fig:ghost_proxy} details Ghost Proxy's internal dispatch paths, and Fig.~\ref{fig:seq_wake} traces the end-to-end lifecycle across creation, hibernation, and auto-wake.
 
 \begin{figure}[!t]
   \centering
   \begin{tikzpicture}[
-    box/.style={draw=primary, rounded corners=2pt, fill=primary!7, minimum height=0.68cm, align=center, font=\scriptsize, inner sep=3pt},
-    okbox/.style={draw=ok, rounded corners=2pt, fill=ok!8, minimum height=0.68cm, align=center, font=\scriptsize, inner sep=3pt},
-    wbox/.style={draw=warn, rounded corners=2pt, fill=warn!8, minimum height=0.68cm, align=center, font=\scriptsize, inner sep=3pt},
-    blk/.style={draw=black!65, rounded corners=2pt, fill=black!4, minimum height=0.68cm, align=center, font=\scriptsize, inner sep=3pt},
-    sm/.style={font=\fontsize{6.5}{7.8}\selectfont},
+    box/.style={draw=primary, rounded corners=2pt, fill=primary!7, minimum height=0.68cm, align=center, font=\footnotesize, inner sep=3pt},
+    okbox/.style={draw=ok, rounded corners=2pt, fill=ok!8, minimum height=0.68cm, align=center, font=\footnotesize, inner sep=3pt},
+    wbox/.style={draw=warn, rounded corners=2pt, fill=warn!8, minimum height=0.68cm, align=center, font=\footnotesize, inner sep=3pt},
+    blk/.style={draw=black!65, rounded corners=2pt, fill=black!4, minimum height=0.68cm, align=center, font=\footnotesize, inner sep=3pt},
+    sm/.style={font=\footnotesize},
     arr/.style={-{Stealth[length=1.7mm]}, thick, draw=black!75},
     darr/.style={-{Stealth[length=1.7mm]}, thick, dashed, draw=warn},
-    lab/.style={font=\fontsize{6.2}{7.2}\selectfont, inner sep=1.5pt, align=center}
+    lab/.style={font=\footnotesize, inner sep=1.5pt, align=center}
   ]
     \node[blk, minimum width=6.6cm] (lis) at (0, 0) {\textbf{Listeners} (\texttt{listen(..., 512)} + \texttt{EPOLLEXCLUSIVE})\\{\sm UDS \texttt{/tmp/cryo-<hex>\_<port>.sock} \;\textbar{}\; TCP \texttt{:(2200+slot\_id)}}};
     \node[box, minimum width=6.6cm] (pool) at (0, -1.25) {\textbf{\texttt{epoll} Worker Pool} (\texttt{MAX\_PROXY\_CONNECTIONS = 2048})};
@@ -450,11 +402,11 @@ To prevent application-level wake stampedes on hibernated VMs, incoming connecti
 \begin{figure*}[!t]
   \centering
   \begin{tikzpicture}[
-    hdr/.style={draw=primary, rounded corners=2pt, fill=primary!8, minimum width=3.3cm, minimum height=0.6cm, align=center, font=\scriptsize\bfseries, inner sep=2pt},
+    hdr/.style={draw=primary, rounded corners=2pt, fill=primary!8, minimum width=3.3cm, minimum height=0.6cm, align=center, font=\footnotesize\bfseries, inner sep=2pt},
     arr/.style={-{Stealth[length=1.8mm]}, thick, draw=black!80},
     darr/.style={-{Stealth[length=1.8mm]}, thick, dashed, draw=primary},
-    lab/.style={font=\fontsize{6.5}{7.5}\selectfont, inner sep=1.5pt, align=center},
-    ph/.style={anchor=west, font=\scriptsize\bfseries\color{primary}}
+    lab/.style={font=\footnotesize, inner sep=1.5pt, align=center},
+    ph/.style={anchor=west, font=\footnotesize\bfseries\color{primary}}
   ]
     \def\xa{0}\def\xb{4.8}\def\xc{9.6}\def\xd{14.4}
     \node[hdr] at (\xa, 0) {Client / Nginx / \texttt{nc -U}};
@@ -474,7 +426,7 @@ To prevent application-level wake stampedes on hibernated VMs, incoming connecti
     \node[ph] at (-1.65,-3.8) {2. Hibernate};
     \draw[arr] (\xb,-4.3) -- node[lab, above]{\texttt{POST /api/vms/:id/hibernate}} (\xc,-4.3);
     \draw[arr] (\xc,-5.0) -- node[lab, above]{\texttt{PATCH /vm} (\texttt{Paused}),\\\texttt{PUT /snapshot/create}} (\xd,-5.0);
-    \draw[darr] (\xc,-6.0) -- node[lab, above]{\texttt{SIGKILL}; \texttt{\_state.snap} + \texttt{\_mem.ram} saved\\(0\,MB RAM)} (\xd,-6.0);
+    \draw[darr] (\xc,-6.0) -- node[lab, above]{\texttt{SIGKILL}; \texttt{\_state.snap}\\+ \texttt{\_mem.ram} saved (0\,MB RAM)} (\xd,-6.0);
     \draw[black!30, densely dotted] (-1.65,-6.4) -- (16.0,-6.4);
 
     % Phase 3
@@ -494,9 +446,8 @@ Inside the daemon, a reaper thread polls \texttt{waitpid()} and \texttt{kill(pid
 Meanwhile, the Tenant Frontend (\texttt{frontend/\allowbreak{}app.py}, \texttt{quotas.py}) enforces the \texttt{quotas} table on \texttt{POST /api/\allowbreak{}vms}. The Host Admin panel (\texttt{admin/\allowbreak{}app.py}) registers blueprints for daemon control, direct SQLite inspection, and \textbf{RootFS Studio} (\texttt{admin/\allowbreak{}rootfs\_routes.py})---which manages active kernel/rootfs markers, image cloning, \texttt{.bak} rollback, offline \texttt{e2fsck}/\allowbreak{}\texttt{resize2fs} expansion (1--50\,GB), loop-mounted DNS repair, and a root-only \texttt{chroot} WebSocket shell (\texttt{/ws/\allowbreak{}admin/\allowbreak{}rootfs-shell}). Host setup is automated via \texttt{utils/\allowbreak{}cryo\_server\_compile.sh} and \texttt{utils/\allowbreak{}download\_assets.sh} on KVM-enabled Linux hosts.
 
 \subsection{External Reachability Without Public IPs or Per-VM Domains}
-Unlike cloud providers that allocate public IPv4 addresses and per-instance DNS records, a single self-hosted server---often sitting behind home or campus NAT, CGNAT, or a strict firewall---cannot assign public IPs or open thousands of firewall ports for private \texttt{172.16.X.2} guests. CryoSpawn solves external reachability in three complementary ways (Figure~\ref{fig:ingress_nat}):
+Unlike cloud providers that allocate public IPv4 addresses and per-instance DNS records, a single self-hosted server---often sitting behind home or campus NAT, CGNAT, or a strict firewall---cannot assign public IPs or open thousands of firewall ports for private \texttt{172.16.X.2} guests. CryoSpawn solves external reachability in three complementary ways (Fig.~\ref{fig:ingress_nat}):
 \begin{enumerate}
-  \setlength{\itemsep}{2pt}\setlength{\parskip}{0pt}
   \item \textbf{Zero-Port Browser SSH (\texttt{ws\_console.py}):} Rather than exposing port~22 per VM, the Tenant Frontend serves an \texttt{xterm.js} terminal over \texttt{/ws/\allowbreak{}console/<uuid>}, spawning a local PTY running \texttt{ssh -tt} through \texttt{nc -U /tmp/\allowbreak{}cryo-<hex>\_22.sock} as \texttt{ProxyCommand} (and forwarding \texttt{SIGWINCH}). A single web endpoint provides shell access to all MicroVMs with zero extra firewall ports.
   \item \textbf{Outbound Tunnel and UUID-Routed Sockets:} Cloudflare Tunnel (\texttt{cloudflared}) initiates an outbound connection from the host---bypassing NAT and CGNAT without router port-forwarding---and forwards traffic to local Nginx (\texttt{127.0.0.1:80}, with \texttt{PrivateTmp=false} in \texttt{/etc/\allowbreak{}nginx/\allowbreak{}conf.d/\allowbreak{}cryospawn.conf}). Nginx extracts the 8-hex VM UUID from wildcard \texttt{Host} headers (\texttt{cryo-<8-hex>.<domain>}) or LAN path prefixes (\texttt{/vm/<8-hex>/}, also supported directly by \texttt{frontend/app.py}) and proxies directly to \texttt{/tmp/\allowbreak{}cryo-<hex>\_80.sock}, eliminating per-VM DNS provisioning.
   \item \textbf{Deterministic Port Fallback:} When no public domain is configured, Ghost Proxy can expose raw TCP SSH directly on \texttt{0.0.0.0:(2200 + slot\_id)}.
@@ -506,15 +457,15 @@ Unlike cloud providers that allocate public IPv4 addresses and per-instance DNS 
   \centering
   \resizebox{\textwidth}{!}{%
   \begin{tikzpicture}[
-    box/.style={draw=primary, rounded corners=2pt, fill=primary!7, minimum height=0.88cm, align=center, font=\scriptsize, inner sep=4pt},
-    ing/.style={draw=accent, rounded corners=2pt, fill=accent!8, minimum height=0.88cm, align=center, font=\scriptsize, inner sep=4pt},
-    blk/.style={draw=black!65, rounded corners=2pt, fill=black!4, minimum height=0.88cm, align=center, font=\scriptsize, inner sep=4pt},
-    vm/.style={draw=ok!80!black, dashed, rounded corners=2pt, fill=ok!6, minimum height=0.88cm, align=center, font=\scriptsize, inner sep=4pt},
-    sm/.style={font=\fontsize{6.5}{7.8}\selectfont},
+    box/.style={draw=primary, rounded corners=2pt, fill=primary!7, minimum height=0.88cm, align=center, font=\footnotesize, inner sep=4pt},
+    ing/.style={draw=accent, rounded corners=2pt, fill=accent!8, minimum height=0.88cm, align=center, font=\footnotesize, inner sep=4pt},
+    blk/.style={draw=black!65, rounded corners=2pt, fill=black!4, minimum height=0.88cm, align=center, font=\footnotesize, inner sep=4pt},
+    vm/.style={draw=ok!80!black, dashed, rounded corners=2pt, fill=ok!6, minimum height=0.88cm, align=center, font=\footnotesize, inner sep=4pt},
+    sm/.style={font=\footnotesize},
     arr/.style={-{Stealth[length=1.8mm]}, thick, draw=black!75},
     darr/.style={-{Stealth[length=1.8mm]}, thick, dashed, draw=accent},
     xarr/.style={-{Stealth[length=1.8mm]}, thick, dashed, draw=danger},
-    lab/.style={font=\fontsize{6.5}{7.5}\selectfont, fill=white, inner sep=2pt, align=center}
+    lab/.style={font=\footnotesize, fill=white, inner sep=2pt, align=center}
   ]
 
     % --- External & Network Boundary ---
@@ -524,7 +475,7 @@ Unlike cloud providers that allocate public IPv4 addresses and per-instance DNS 
 
     % --- Host Boundary (Shifted right to x = 6.9 for wider arrow gap) ---
     \draw[rounded corners=4pt, draw=primary!55, dashed, fill=primary!2] (6.9, -2.45) rectangle (18.6, 2.4);
-    \node[anchor=north west, font=\scriptsize\bfseries\color{primary}] at (7.1, 2.3) {CryoSpawn Linux Host};
+    \node[anchor=north west, font=\footnotesize\bfseries\color{primary}] at (7.1, 2.3) {CryoSpawn Linux Host};
 
     % Tier 1 (Top): Ingress & Reverse Proxy
     \node[box, minimum width=2.9cm] (cfd)  at (8.65, 1.35) {\texttt{cloudflared}\\{\sm Outbound tunnel}};
@@ -540,7 +491,7 @@ Unlike cloud providers that allocate public IPv4 addresses and per-instance DNS 
     % --- MicroVM Column ---
     \node[vm, minimum width=3.05cm] (vm0) at (16.75, 1.35) {MicroVM 0 (\texttt{slot 0})\\{\sm \texttt{172.16.0.2/30} $\leftrightarrow$ \texttt{.1}}};
     \node[vm, minimum width=3.05cm] (vm1) at (16.75, -0.2) {MicroVM 1 (\texttt{slot 1})\\{\sm \texttt{172.16.0.6/30} $\leftrightarrow$ \texttt{.5}}};
-    \node[font=\scriptsize] at (16.75, -0.97) {$\vdots$};
+    \node[font=\footnotesize] at (16.75, -0.97) {$\vdots$};
     \node[vm, minimum width=3.05cm] (vmn) at (16.75, -1.75) {MicroVM $N$ (\texttt{slot $N$})\\{\sm \texttt{172.16.X.(4N+2)/30}}};
 
     % --- Connections ---
@@ -584,20 +535,18 @@ Table~\ref{tab:eval_lifecycle} summarizes lifecycle latencies and resource footp
   \centering
   \caption{MicroVM Lifecycle, Footprint, and Networking Measurements (\texttt{benchmarks/\allowbreak{}RESULTS.md})}
   \label{tab:eval_lifecycle}
-  \begin{tabularx}{\columnwidth}{@{}>{\raggedright\arraybackslash}p{0.43\columnwidth} >{\raggedright\arraybackslash}p{0.2\columnwidth} Y@{}}
-    \toprule
-    \textbf{Benchmark} & \textbf{Measured Result} & \textbf{Notes} \\
-    \midrule
-    Cold Boot (API \texttt{InstanceStart}) & 627.19\,ms & Time to Firecracker VMM start \\
-    Cold Boot (SSH Ready) & 1805.71\,ms & End-to-end guest boot to SSH acceptance \\
-    Hibernate (\texttt{/snapshot/\allowbreak{}create}) & 582.74\,ms & Full memory and device snapshot + VMM exit \\
-    Warm Wake (API \texttt{/wake}) & 6.31\,ms & Snapshot restore via \texttt{/snapshot/\allowbreak{}load} \\
-    Ghost Proxy Auto-Wake (Hibernated $\rightarrow$ SSH) & 626.91\,ms & $2.9\times$ faster than cold SSH boot \\
-    RAM Footprint (Running $\rightarrow$ Hibernated) & 512\,MB $\rightarrow$ 0\,MB & 100\% host RAM reclaimed on hibernation \\
-    Sparse RootFS Disk Usage & 1519.44\,MB & 3\,GB logical \texttt{ext4} image \\
-    Linked VM Ping Avg RTT & 0.346\,ms & L3 forwarding across linked \texttt{/30} TAPs \\
-    Wake-on-Packet (\texttt{AF\_PACKET}) Recovery & 5194.7\,ms & Raw socket detection and linked VM wake \\
-    \bottomrule
+  \begin{tabularx}{\columnwidth}{|>{\raggedright\arraybackslash}p{0.43\columnwidth}|>{\raggedright\arraybackslash}p{0.2\columnwidth}|Y|}
+    \hline
+    \textbf{Benchmark} & \textbf{Measured Result} & \textbf{Notes} \\ \hline
+    Cold Boot (API \texttt{InstanceStart}) & 627.19\,ms & Time to Firecracker VMM start \\ \hline
+    Cold Boot (SSH Ready) & 1805.71\,ms & End-to-end guest boot to SSH acceptance \\ \hline
+    Hibernate (\texttt{/snapshot/\allowbreak{}create}) & 582.74\,ms & Full memory and device snapshot + VMM exit \\ \hline
+    Warm Wake (API \texttt{/wake}) & 6.31\,ms & Snapshot restore via \texttt{/snapshot/\allowbreak{}load} \\ \hline
+    Ghost Proxy Auto-Wake (Hibernated $\rightarrow$ SSH) & 626.91\,ms & $2.9\times$ faster than cold SSH boot \\ \hline
+    RAM Footprint (Running $\rightarrow$ Hibernated) & 512\,MB $\rightarrow$ 0\,MB & 100\% host RAM reclaimed on hibernation \\ \hline
+    Sparse RootFS Disk Usage & 1519.44\,MB & 3\,GB logical \texttt{ext4} image \\ \hline
+    Linked VM Ping Avg RTT & 0.346\,ms & L3 forwarding across linked \texttt{/30} TAPs \\ \hline
+    Wake-on-Packet (\texttt{AF\_PACKET}) Recovery & 5194.7\,ms & Raw socket detection and linked VM wake \\ \hline
   \end{tabularx}
 \end{table}
 
@@ -607,21 +556,18 @@ Table~\ref{tab:eval_proxy} presents Ghost Proxy scaling against the asynchronous
 \begin{table}[!t]
   \footnotesize
   \centering
-  \setlength{\tabcolsep}{3.5pt}
   \caption{Ghost Proxy Async UDS HTTP Concurrency (\texttt{RESULTS\_async.md}; Latencies in ms)}
   \label{tab:eval_proxy}
-  \begin{tabular}{@{}rrrrr@{}}
-    \toprule
-    \textbf{Conc.} & \textbf{OK} & \textbf{Err.} & \textbf{req/s} & \textbf{p99} \\
-    \midrule
-    1 & 400 / 400 & 0 & 2315.7 & 0.52 \\
-    10 & 400 / 400 & 0 & 3219.4 & 3.42 \\
-    50 & 400 / 400 & 0 & 3830.3 & 15.06 \\
-    100 & 400 / 400 & 0 & 3833.8 & 29.22 \\
-    250 & 500 / 500 & 0 & 8241.5 & 26.71 \\
-    500 & 1000 / 1000 & 0 & 900.7 & 1052.43 \\
-    1000 & 684 / 2000 & 1316 & 67.5 & 73.55 \\
-    \bottomrule
+  \begin{tabular}{|r|r|r|r|r|}
+    \hline
+    \textbf{Conc.} & \textbf{OK} & \textbf{Err.} & \textbf{req/s} & \textbf{p99} \\ \hline
+    1 & 400 / 400 & 0 & 2315.7 & 0.52 \\ \hline
+    10 & 400 / 400 & 0 & 3219.4 & 3.42 \\ \hline
+    50 & 400 / 400 & 0 & 3830.3 & 15.06 \\ \hline
+    100 & 400 / 400 & 0 & 3833.8 & 29.22 \\ \hline
+    250 & 500 / 500 & 0 & 8241.5 & 26.71 \\ \hline
+    500 & 1000 / 1000 & 0 & 900.7 & 1052.43 \\ \hline
+    1000 & 684 / 2000 & 1316 & 67.5 & 73.55 \\ \hline
   \end{tabular}
 \end{table}
 
@@ -636,12 +582,12 @@ Table~\ref{tab:eval_proxy} presents Ghost Proxy scaling against the asynchronous
         enlarge x limits=0.12,
         symbolic x coords={Cold API,Cold SSH,Hibernate,API Wake,Proxy Wake},
         xtick=data,
-        x tick label style={font=\scriptsize, rotate=25, anchor=east},
-        tick label style={font=\scriptsize},
-        label style={font=\scriptsize},
+        x tick label style={font=\footnotesize, rotate=25, anchor=east},
+        tick label style={font=\footnotesize},
+        label style={font=\footnotesize},
         title={(a) Lifecycle and wake latencies},
-        title style={font=\scriptsize\bfseries},
-        nodes near coords, nodes near coords style={font=\fontsize{6.5}{7}\selectfont},
+        title style={font=\footnotesize\bfseries},
+        nodes near coords, nodes near coords style={font=\footnotesize},
         grid=major, grid style={dashed, gray!25}
       ]
         \addplot[draw=primary, fill=primary!35] coordinates {
@@ -658,10 +604,10 @@ Table~\ref{tab:eval_proxy} presents Ghost Proxy scaling against the asynchronous
         xmode=log, ymode=log, ymin=0.3, ymax=15000, xmin=0.8, xmax=1300,
         xtick={1,10,50,100,250,500,1000}, xticklabels={1,10,50,100,250,500,1k}, xminorticks=false,
         xlabel={Concurrency level}, ylabel={req/s \textbar{} ms (log)},
-        tick label style={font=\scriptsize}, label style={font=\scriptsize},
+        tick label style={font=\footnotesize}, label style={font=\footnotesize},
         title={(b) Ghost Proxy concurrency scaling},
-        title style={font=\scriptsize\bfseries},
-        legend style={font=\fontsize{6.5}{7}\selectfont, at={(0.5,-0.32)}, anchor=north, legend columns=2, draw=none},
+        title style={font=\footnotesize\bfseries},
+        legend style={font=\footnotesize, at={(0.5,-0.32)}, anchor=north, legend columns=2, draw=none},
         grid=major, grid style={dashed, gray!25}
       ]
         \addplot[color=primary, thick, mark=*, mark size=1.6pt] coordinates {(1,2315.7)(10,3219.4)(50,3830.3)(100,3833.8)(250,8241.5)(500,900.7)(1000,67.5)};
@@ -683,23 +629,20 @@ Table~\ref{tab:eval_proxy} presents Ghost Proxy scaling against the asynchronous
   \centering
   \caption{Comparison of CryoSpawn Against Related MicroVM VMMs and Orchestrators}
   \label{tab:related_cmp}
-  \begin{tabularx}{\textwidth}{@{}l l l l l Y@{}}
-    \toprule
-    \textbf{System} & \textbf{Primary Role} & \textbf{Target Scope} & \textbf{Hibernation} & \textbf{Wake-on-Traffic} & \textbf{Control Plane} \\
-    \midrule
-    Raw Firecracker~\cite{agache2020firecracker} & Minimal VMM & Single VM & Manual API & No & Local Unix socket REST \\
-    Cloud Hypervisor~\cite{cloud_hypervisor} & Cloud VMM & Cloud VMs & Snapshot API & No & Local HTTP REST API \\
-    Kata Containers~\cite{katacontainers} & OCI/CRI Runtime & Cluster (K8s) & No & No & \texttt{containerd} \texttt{shimv2} + \texttt{kata-agent} \\
-    Weave Ignite~\cite{weave_ignite} & OCI VM Manager & Host / GitOps & No & No & OCI image + CNI + GitOps \\
-    \textbf{CryoSpawn} & \textbf{Single-Host Orch.} & \textbf{Single Server} & \textbf{Built-in (0\,MB)} & \textbf{Ghost Proxy + \texttt{AF\_PACKET}} & \textbf{C++17 Daemon + Flask + SQLite} \\
-    \bottomrule
+  \begin{tabularx}{\textwidth}{|l|l|l|l|l|Y|}
+    \hline
+    \textbf{System} & \textbf{Primary Role} & \textbf{Target Scope} & \textbf{Hibernation} & \textbf{Wake-on-Traffic} & \textbf{Control Plane} \\ \hline
+    Raw Firecracker~\cite{agache2020firecracker} & Minimal VMM & Single VM & Manual API & No & Local Unix socket REST \\ \hline
+    Cloud Hypervisor~\cite{cloud_hypervisor} & Cloud VMM & Cloud VMs & Snapshot API & No & Local HTTP REST API \\ \hline
+    Kata Containers~\cite{katacontainers} & OCI/CRI Runtime & Cluster (K8s) & No & No & \texttt{containerd} \texttt{shimv2} + \texttt{kata-agent} \\ \hline
+    Weave Ignite~\cite{weave_ignite} & OCI VM Manager & Host / GitOps & No & No & OCI image + CNI + GitOps \\ \hline
+    \textbf{CryoSpawn} & \textbf{Single-Host Orch.} & \textbf{Single Server} & \textbf{Built-in (0\,MB)} & \textbf{Ghost Proxy + \texttt{AF\_PACKET}} & \textbf{C++17 Daemon + Flask + SQLite} \\ \hline
   \end{tabularx}
 \end{table*}
 
 \subsection{Operational Limitations and Trade-Offs}
 CryoSpawn makes several explicit single-host trade-offs documented across its codebase and issue tracker:
 \begin{itemize}
-  \setlength{\itemsep}{2pt}\setlength{\parskip}{0pt}
   \item \textbf{Single-Node Ceiling:} CryoSpawn does not support cross-host live migration or encrypted overlay networking (e.g., via WireGuard~\cite{donenfeld2017wireguard}), bounding capacity to one physical host and lacking CPU/RAM admission control before spawning VMs.
   \item \textbf{Prototype Web Stack \& Socket Permissions:} The Python control planes currently run on Flask development servers rather than a production WSGI server, and Ghost Proxy Unix sockets use \texttt{0666} permissions for Nginx compatibility.
   \item \textbf{Networking \& Snapshot Compatibility:} Host firewall isolation is IPv4-only, and snapshot restoration assumes host kernel and Firecracker binary compatibility across hibernate/wake cycles.
@@ -719,153 +662,42 @@ CryoSpawn's hibernation and wake-on-traffic model also connects to a rich litera
 
 We presented \textbf{CryoSpawn}, a lightweight single-server orchestrator for AWS Firecracker MicroVMs. By decoupling a C++17 execution daemon from Python tenant and admin control planes over SQLite WAL state, automating zero-trust L3 TAP/\texttt{/30} networking, and combining full-state hibernation with Unix-socket Ghost Proxies, CryoSpawn achieves 100\% RAM reclamation for idle guests while waking hibernated MicroVMs to SSH readiness in 626.91\,ms ($2.9\times$ faster than cold SSH boot). The complete source code, documentation, interactive flow visualizer, and benchmark suite are publicly available at \url{https://github.com/NirjharDebnath/CryoSpawn}.
 
-\begingroup\small\raggedright
-\begin{thebibliography}{99}
-\bibitem{agache2020firecracker}
-Alexandru Agache, Marc Brooker, Alexandra Iordache, Anthony Liguori, Rolf Neugebauer, Phil Piwonka, and Diana-Maria Popa.
-\newblock Firecracker: Lightweight virtualization for serverless applications.
-\newblock In \emph{17th USENIX Symposium on Networked Systems Design and Implementation (NSDI 20)}, pages 419--434, 2020.
-\bibitem{cryospawn_flow}
-Nirjhar Debnath and Dwaipayan Datta.
-\newblock CryoSpawn Flow Map: Interactive Process and Lifecycle Visualization.
-\newblock \url{https://nirjhardebnath.github.io/CryoSpawn/flow/}.
-\bibitem{katacontainers}
-Open Infrastructure Foundation.
-\newblock Kata Containers: Lightweight Virtual Machines that Feel and Perform Like Containers.
-\newblock \url{https://katacontainers.io/} and \url{https://github.com/kata-containers/kata-containers}.
+\begin{table*}[!t]
+  \scriptsize
+  \centering
+  \caption{All major API endpoints and their details (\url{https://nirjhardebnath.github.io/CryoSpawn/flow/})}
+  \label{tab:all_flows}
+  \begin{tabularx}{\textwidth}{|>{\raggedright\arraybackslash}p{0.10\textwidth}|>{\raggedright\arraybackslash}p{0.21\textwidth}|Y|}
+    \hline
+    \textbf{Group / Flow} & \textbf{Trigger / Endpoint} & \textbf{Sequential Execution Path \& Primary Entry Points} \\ \hline
+    \multicolumn{3}{|l|}{\flowcat{Lifecycle}} \\ \hline
+    01. Startup & \texttt{./cryospawn} & Detect default WAN iface (\texttt{get\_default\_interface()}) $\rightarrow$ install baseline \texttt{iptables} (\texttt{init\_cryo\_firewall\_baseline()}) $\rightarrow$ ensure \texttt{instances/}, \texttt{volumes/} $\rightarrow$ \texttt{reconcile\_state()} adopts live PIDs (\texttt{kill(pid,0)}) and cleans dead VMs $\rightarrow$ \texttt{start\_reaper()} $\rightarrow$ restore Ghost Proxies $\rightarrow$ listen \texttt{127.0.0.1:\pApi}. \\ \hline
+    02. Create VM & \texttt{POST /api/vms} & Flask checks quota \& injects \texttt{X-User-ID}/\texttt{X-Role} $\rightarrow$ \texttt{get\_next\_free\_slot()} $\rightarrow$ compute \texttt{/30} IP/MAC $\rightarrow$ \texttt{setup\_cryo\_network()} TAP + \texttt{FORWARD} $\rightarrow$ \texttt{fork()}/\texttt{setsid()}/\texttt{execlp(firecracker)} $\rightarrow$ \texttt{insert\_vm(booting)} $\rightarrow$ start Ghost Proxies $\rightarrow$ detached \texttt{configure\_and\_start()} clones/resizes rootfs and issues \texttt{PUT /boot-source}, \texttt{/drives}, \texttt{/network-interfaces}, \texttt{/machine-config}, \texttt{InstanceStart}. \\ \hline
+    03. Hibernate & \texttt{POST /api/vms/:id/hibernate} & \texttt{hibernate\_vm()} $\rightarrow$ \texttt{PATCH /vm} (\texttt{Paused}) $\rightarrow$ \texttt{PUT /snapshot/create} (\texttt{Full}) writes \texttt{\_state.snap} + \texttt{\_mem.ram} $\rightarrow$ update DB status \texttt{hibernated} $\rightarrow$ \texttt{SIGKILL} VMM (0\,MB RAM) while keeping TAP, disk, and Ghost Proxy sockets open. \\ \hline
+    04. Auto-Wake & Connect \texttt{cryo-<hex>\_*.sock} & Client/Nginx hits Ghost Proxy (\texttt{proxy.hpp}) $\rightarrow$ \texttt{run\_single\_flight\_wake()} serializes concurrent waiters $\rightarrow$ \texttt{wake\_vm()} forks Firecracker, runs \texttt{PUT /snapshot/load} + \texttt{PATCH /vm} (\texttt{Resumed}) $\rightarrow$ \texttt{sync\_vm\_clock\_async()} $\rightarrow$ probe guest port ($250\times 40$\,ms) $\rightarrow$ \texttt{epoll} 32\,KB relay. \\ \hline
+    05. Restart & \texttt{POST /api/vms/:id/restart} & \texttt{reboot\_vm()} marks \texttt{restarting} $\rightarrow$ \texttt{SIGKILL} VMM $\rightarrow$ respawn Firecracker (\texttt{setsid()}) preserving existing rootfs/TAP $\rightarrow$ \texttt{configure\_and\_start()} re-attaches drives and issues \texttt{InstanceStart}. \\ \hline
+    06. Destroy & \texttt{DELETE /api/vms/:id} & \texttt{terminate\_vm()} $\rightarrow$ \texttt{SIGKILL} VMM $\rightarrow$ \texttt{stop\_ghost\_proxy()} unlinks UDS $\rightarrow$ \texttt{cleanup\_vm\_resources()} tears down TAP/\texttt{iptables}, deletes rootfs/snapshots, and removes \texttt{vms} row. \\ \hline
+    07. Crash Clean & Reaper ($\sim$1\,s poll) & \texttt{start\_reaper()} detects exited PID via \texttt{waitpid()}/\texttt{kill(pid,0)} (skipping \texttt{hibernated}/\texttt{restarting}) $\rightarrow$ invokes \texttt{cleanup\_vm\_resources()} to reclaim TAP, files, and DB state. \\ \hline
+    \multicolumn{3}{|l|}{\flowcat{Access}} \\ \hline
+    08. UDS SSH & \texttt{/ws/console/<uuid>} & Browser \texttt{xterm.js} connects WebSocket (\texttt{ws\_console.py}) $\rightarrow$ spawns PTY \texttt{ssh -tt} with \texttt{nc -U /tmp/cryo-<hex>\_22.sock} \texttt{ProxyCommand} $\rightarrow$ Ghost Proxy relays (waking if hibernated) $\rightarrow$ guest \texttt{sshd}. \\ \hline
+    09. Port Toggle & \texttt{PATCH /api/vms/:id/ports} & Update \texttt{ssh}/\texttt{http}/\texttt{https\_exposed} in SQLite $\rightarrow$ call \texttt{start\_ghost\_proxy()} for newly enabled ports or \texttt{stop\_ghost\_proxy()} (close fd + unlink socket) for disabled ports. \\ \hline
+    10. Poll UI & Every 2\,s (\texttt{app.js}) & Dashboard fetches \texttt{/api/vms}, \texttt{/api/links}, \texttt{/api/volumes} in parallel $\rightarrow$ Flask injects auth headers $\rightarrow$ daemon reads in-memory VM list and SQLite links/volumes $\rightarrow$ UI re-renders. \\ \hline
+    \multicolumn{3}{|l|}{\flowcat{Network}} \\ \hline
+    11. Outbound NAT & Guest $\rightarrow$ WAN & Guest routes to \texttt{172.16.X.1} $\rightarrow$ \texttt{FORWARD} TAP $\rightarrow$ WAN \texttt{ACCEPT} $\rightarrow$ \texttt{POSTROUTING MASQUERADE} rewrites source IP $\rightarrow$ replies return via \texttt{RELATED,ESTABLISHED}. \\ \hline
+    12. Link VMs & \texttt{POST /api/links} & Baseline \texttt{DROP}s \texttt{cryo+}$\rightarrow$\texttt{cryo+} $\rightarrow$ \texttt{link\_microvms()} checks same owner/project (or \texttt{allow\_interproject\_routing}) $\rightarrow$ \texttt{add\_link()} in SQLite $\rightarrow$ \texttt{link\_taps()} inserts bidirectional \texttt{FORWARD ACCEPT} + \texttt{MASQUERADE} at rule~1. \\ \hline
+    13. Unlink VMs & \texttt{DELETE /api/links/:a/:b} & \texttt{unlink\_microvms()} deletes \texttt{network\_links} row $\rightarrow$ \texttt{unlink\_taps()} runs \texttt{iptables -D} on both \texttt{FORWARD} and both \texttt{MASQUERADE} rules $\rightarrow$ inter-VM traffic \texttt{DROP}ped. \\ \hline
+    \multicolumn{3}{|l|}{\flowcat{Storage}} \\ \hline
+    14. Elastic Vol & \texttt{POST /api/volumes} $\rightarrow$ \texttt{/attach} & \texttt{create\_volume()} inserts \texttt{volumes} row, runs \texttt{truncate} + \texttt{mkfs.ext4} $\rightarrow$ \texttt{/attach} sets \texttt{attached\_vm\_id} $\rightarrow$ if target VM is \texttt{running}, calls \texttt{reboot\_vm()} so \texttt{configure\_and\_start()} attaches \texttt{PUT /drives/vol\_<id>}. \\ \hline
+  \end{tabularx}
+\end{table*}
 
-\bibitem{firecracker_containerd}
-Amazon Web Services.
-\newblock firecracker-containerd: Enables containerd to Manage Containers as Firecracker MicroVMs.
-\newblock \url{https://github.com/firecracker-microvm/firecracker-containerd}.
-
-\bibitem{cloud_hypervisor}
-Linux Foundation / Cloud Hypervisor Project.
-\newblock Cloud Hypervisor: A Virtual Machine Monitor for Modern Cloud Workloads.
-\newblock \url{https://www.cloudhypervisor.org/} and \url{https://github.com/cloud-hypervisor/cloud-hypervisor}.
-
-\bibitem{weave_ignite}
-Weaveworks.
-\newblock Weave Ignite: An Open Source Virtual Machine Manager with a Container UX and GitOps.
-\newblock \url{https://github.com/weaveworks/ignite}.
-
-\bibitem{kivity2007kvm}
-Avi Kivity, Yaniv Kamay, Dor Laor, Uri Lublin, and Anthony Liguori.
-\newblock kvm: the Linux Virtual Machine Monitor.
-\newblock In \emph{Proceedings of the Linux Symposium (OLS)}, volume~1, pages 225--230, 2007.
-
-\bibitem{russell2008virtio}
-Rusty Russell.
-\newblock virtio: Towards a de-facto standard for virtual I/O devices.
-\newblock \emph{ACM SIGOPS Operating Systems Review}, 42(5):95--103, 2008.
-
-\bibitem{felter2015containers}
-Wes Felter, Alexandre Ferreira, Ram Rajamony, and Juan Rubio.
-\newblock An updated performance comparison of virtual machines and Linux containers.
-\newblock In \emph{IEEE International Symposium on Performance Analysis of Systems and Software (ISPASS)}, pages 171--172, 2015.
-
-\bibitem{manco2017lightvm}
-Filipe Manco, Costin Lupu, Florian Schmidt, Jose Mendes, Simon Kuenzer, Sumit Sati, Kenichi Yasukata, Costin Raiciu, and Felipe Huici.
-\newblock My VM is lighter (and safer) than your container.
-\newblock In \emph{Proceedings of the 26th Symposium on Operating Systems Principles (SOSP)}, pages 218--233, 2017.
-
-\bibitem{wang2018serverless}
-Liang Wang, Mengyuan Li, Yinqian Zhang, Thomas Ristenpart, and Michael Swift.
-\newblock Peeking behind the curtains of serverless platforms.
-\newblock In \emph{2018 USENIX Annual Technical Conference (USENIX ATC 18)}, pages 133--146, 2018.
-
-\bibitem{young2019gvisor}
-Ethan~G. Young, Pengfei Zhu, Tyler Caraza-Harter, Andrea~C. Arpaci-Dusseau, and Remzi~H. Arpaci-Dusseau.
-\newblock The true cost of containing: A gVisor case study.
-\newblock In \emph{11th USENIX Workshop on Hot Topics in Cloud Computing (HotCloud 19)}, 2019.
-
-\bibitem{kuenzer2021unikraft}
-Simon Kuenzer, Vlad-Andrei B\u{a}doiu, Hugo Lefeuvre, Sharan Santhanam, Alexander Jung, Gaulthier Gain, Cyril Soldani, Costin Lupu, \c{S}tefan Teodorescu, Costi R\u{a}ducanu, Cristian Banu, Laurent Mathy, R\u{a}zvan Deaconescu, Costin Raiciu, and Felipe Huici.
-\newblock Unikraft: Fast, specialized unikernels the easy way.
-\newblock In \emph{Proceedings of the 16th European Conference on Computer Systems (EuroSys)}, pages 376--394, 2021.
-
-\bibitem{shahrad2020wild}
-Mohammad Shahrad, Rodrigo Fonseca, \'{I}\~{n}igo Goiri, Gohar Chaudhry, Paul Batum, Jason Cooke, Eduardo Laureano, Colby Tresness, Mark Russinovich, and Ricardo Bianchini.
-\newblock Serverless in the wild: Characterizing and optimizing the serverless workload at a large cloud provider.
-\newblock In \emph{2020 USENIX Annual Technical Conference (USENIX ATC 20)}, pages 205--218, 2020.
-
-\bibitem{du2020catalyzer}
-Dong Du, Tianyi Yu, Yubin Xia, Binyu Zang, Guanglu Yan, Chenggang Qin, Qixuan Wu, and Haibo Chen.
-\newblock Catalyzer: Sub-millisecond startup for serverless computing with initialization-less booting.
-\newblock In \emph{Proceedings of the 25th International Conference on Architectural Support for Programming Languages and Operating Systems (ASPLOS)}, pages 467--481, 2020.
-
-\bibitem{cadden2020seuss}
-James Cadden, Thomas Unger, Yara Awad, Han Dong, Orran Krieger, and Jonathan Appavoo.
-\newblock SEUSS: Skip redundant paths to make serverless fast.
-\newblock In \emph{Proceedings of the 15th European Conference on Computer Systems (EuroSys)}, pages 1--15, 2020.
-
-\bibitem{ustiugov2021reap}
-Dmitrii Ustiugov, Plamen Petrov, Marios Kogias, Edouard Bugnion, and Boris Grot.
-\newblock Benchmarking, analysis, and optimization of serverless function snapshots.
-\newblock In \emph{Proceedings of the 26th ACM International Conference on Architectural Support for Programming Languages and Operating Systems (ASPLOS)}, pages 559--572, 2021.
-
-\bibitem{ao2022faasnap}
-Lixiang Ao, George Porter, and Geoffrey~M. Voelker.
-\newblock FaaSnap: FaaS made fast using snapshot-based VMs.
-\newblock In \emph{Proceedings of the 17th European Conference on Computer Systems (EuroSys)}, pages 730--747, 2022.
-
-\bibitem{gammo2004epoll}
-Louay Gammo, Tim Brecht, Amol Shukla, and David Pariag.
-\newblock Comparing and evaluating \texttt{epoll}, \texttt{select}, and \texttt{poll} event mechanisms.
-\newblock In \emph{Proceedings of the Linux Symposium (OLS)}, pages 215--226, 2004.
-
-\bibitem{donenfeld2017wireguard}
-Jason~A. Donenfeld.
-\newblock WireGuard: Next generation kernel network tunnel.
-\newblock In \emph{Network and Distributed System Security Symposium (NDSS)}, 2017.
-
-\bibitem{sqlite_wal}
-SQLite Consortium.
-\newblock Write-Ahead Logging in SQLite.
-\newblock \url{https://www.sqlite.org/wal.html}.
-\end{thebibliography}\endgroup
-
-\clearpage
-\onecolumn
-\appendix
+\appendices
 \section{End-to-End Sequential API Flows}
 \label{app:flows}
 
 Table~\ref{tab:all_flows} summarizes all 14 operational call paths documented in the interactive CryoSpawn Flow Map~\cite{cryospawn_flow}, mapping each trigger to its sequential execution steps across the Flask control planes, C++17 daemon, SQLite database, Linux Netfilter, and Firecracker VMM.
 
-\begin{table}[ht!]
-  \scriptsize
-  \centering
-  \caption{All major API endpoints and their details (\url{https://nirjhardebnath.github.io/CryoSpawn/flow/})}
-  \label{tab:all_flows}
-  \begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{0.10\textwidth} >{\raggedright\arraybackslash}p{0.21\textwidth} Y@{}}
-    \toprule
-    \textbf{Group / Flow} & \textbf{Trigger / Endpoint} & \textbf{Sequential Execution Path \& Primary Entry Points} \\
-    \midrule
-    \flowcat{primary}{Lifecycle} & & \\
-    01. Startup & \texttt{./cryospawn} & Detect default WAN iface (\texttt{get\_default\_interface()}) $\rightarrow$ install baseline \texttt{iptables} (\texttt{init\_cryo\_firewall\_baseline()}) $\rightarrow$ ensure \texttt{instances/}, \texttt{volumes/} $\rightarrow$ \texttt{reconcile\_state()} adopts live PIDs (\texttt{kill(pid,0)}) and cleans dead VMs $\rightarrow$ \texttt{start\_reaper()} $\rightarrow$ restore Ghost Proxies $\rightarrow$ listen \texttt{127.0.0.1:\pApi}. \\
-    02. Create VM & \texttt{POST /api/vms} & Flask checks quota \& injects \texttt{X-User-ID}/\texttt{X-Role} $\rightarrow$ \texttt{get\_next\_free\_slot()} $\rightarrow$ compute \texttt{/30} IP/MAC $\rightarrow$ \texttt{setup\_cryo\_network()} TAP + \texttt{FORWARD} $\rightarrow$ \texttt{fork()}/\texttt{setsid()}/\texttt{execlp(firecracker)} $\rightarrow$ \texttt{insert\_vm(booting)} $\rightarrow$ start Ghost Proxies $\rightarrow$ detached \texttt{configure\_and\_start()} clones/resizes rootfs and issues \texttt{PUT /boot-source}, \texttt{/drives}, \texttt{/network-interfaces}, \texttt{/machine-config}, \texttt{InstanceStart}. \\
-    03. Hibernate & \texttt{POST /api/vms/:id/hibernate} & \texttt{hibernate\_vm()} $\rightarrow$ \texttt{PATCH /vm} (\texttt{Paused}) $\rightarrow$ \texttt{PUT /snapshot/create} (\texttt{Full}) writes \texttt{\_state.snap} + \texttt{\_mem.ram} $\rightarrow$ update DB status \texttt{hibernated} $\rightarrow$ \texttt{SIGKILL} VMM (0\,MB RAM) while keeping TAP, disk, and Ghost Proxy sockets open. \\
-    04. Auto-Wake & Connect \texttt{cryo-<hex>\_*.sock} & Client/Nginx hits Ghost Proxy (\texttt{proxy.hpp}) $\rightarrow$ \texttt{run\_single\_flight\_wake()} serializes concurrent waiters $\rightarrow$ \texttt{wake\_vm()} forks Firecracker, runs \texttt{PUT /snapshot/load} + \texttt{PATCH /vm} (\texttt{Resumed}) $\rightarrow$ \texttt{sync\_vm\_clock\_async()} $\rightarrow$ probe guest port ($250\times 40$\,ms) $\rightarrow$ \texttt{epoll} 32\,KB relay. \\
-    05. Restart & \texttt{POST /api/vms/:id/restart} & \texttt{reboot\_vm()} marks \texttt{restarting} $\rightarrow$ \texttt{SIGKILL} VMM $\rightarrow$ respawn Firecracker (\texttt{setsid()}) preserving existing rootfs/TAP $\rightarrow$ \texttt{configure\_and\_start()} re-attaches drives and issues \texttt{InstanceStart}. \\
-    06. Destroy & \texttt{DELETE /api/vms/:id} & \texttt{terminate\_vm()} $\rightarrow$ \texttt{SIGKILL} VMM $\rightarrow$ \texttt{stop\_ghost\_proxy()} unlinks UDS $\rightarrow$ \texttt{cleanup\_vm\_resources()} tears down TAP/\texttt{iptables}, deletes rootfs/snapshots, and removes \texttt{vms} row. \\
-    07. Crash Clean & Reaper ($\sim$1\,s poll) & \texttt{start\_reaper()} detects exited PID via \texttt{waitpid()}/\texttt{kill(pid,0)} (skipping \texttt{hibernated}/\texttt{restarting}) $\rightarrow$ invokes \texttt{cleanup\_vm\_resources()} to reclaim TAP, files, and DB state. \\
-    \midrule
-    \flowcat{accent}{Access} & & \\
-    08. UDS SSH & \texttt{/ws/console/<uuid>} & Browser \texttt{xterm.js} connects WebSocket (\texttt{ws\_console.py}) $\rightarrow$ spawns PTY \texttt{ssh -tt} with \texttt{nc -U /tmp/cryo-<hex>\_22.sock} \texttt{ProxyCommand} $\rightarrow$ Ghost Proxy relays (waking if hibernated) $\rightarrow$ guest \texttt{sshd}. \\
-    09. Port Toggle & \texttt{PATCH /api/vms/:id/ports} & Update \texttt{ssh}/\texttt{http}/\texttt{https\_exposed} in SQLite $\rightarrow$ call \texttt{start\_ghost\_proxy()} for newly enabled ports or \texttt{stop\_ghost\_proxy()} (close fd + unlink socket) for disabled ports. \\
-    10. Poll UI & Every 2\,s (\texttt{app.js}) & Dashboard fetches \texttt{/api/vms}, \texttt{/api/links}, \texttt{/api/volumes} in parallel $\rightarrow$ Flask injects auth headers $\rightarrow$ daemon reads in-memory VM list and SQLite links/volumes $\rightarrow$ UI re-renders. \\
-    \midrule
-    \flowcat{ok}{Network} & & \\
-    11. Outbound NAT & Guest $\rightarrow$ WAN & Guest routes to \texttt{172.16.X.1} $\rightarrow$ \texttt{FORWARD} TAP $\rightarrow$ WAN \texttt{ACCEPT} $\rightarrow$ \texttt{POSTROUTING MASQUERADE} rewrites source IP $\rightarrow$ replies return via \texttt{RELATED,ESTABLISHED}. \\
-    12. Link VMs & \texttt{POST /api/links} & Baseline \texttt{DROP}s \texttt{cryo+}$\rightarrow$\texttt{cryo+} $\rightarrow$ \texttt{link\_microvms()} checks same owner/project (or \texttt{allow\_interproject\_routing}) $\rightarrow$ \texttt{add\_link()} in SQLite $\rightarrow$ \texttt{link\_taps()} inserts bidirectional \texttt{FORWARD ACCEPT} + \texttt{MASQUERADE} at rule~1. \\
-    13. Unlink VMs & \texttt{DELETE /api/links/:a/:b} & \texttt{unlink\_microvms()} deletes \texttt{network\_links} row $\rightarrow$ \texttt{unlink\_taps()} runs \texttt{iptables -D} on both \texttt{FORWARD} and both \texttt{MASQUERADE} rules $\rightarrow$ inter-VM traffic \texttt{DROP}ped. \\
-    \midrule
-    \flowcat{plum}{Storage} & & \\
-    14. Elastic Vol & \texttt{POST /api/volumes} $\rightarrow$ \texttt{/attach} & \texttt{create\_volume()} inserts \texttt{volumes} row, runs \texttt{truncate} + \texttt{mkfs.ext4} $\rightarrow$ \texttt{/attach} sets \texttt{attached\_vm\_id} $\rightarrow$ if target VM is \texttt{running}, calls \texttt{reboot\_vm()} so \texttt{configure\_and\_start()} attaches \texttt{PUT /drives/vol\_<id>}. \\
-    \bottomrule
-  \end{tabularx}
-\end{table}
+\bibliographystyle{IEEEtran}
+\bibliography{references}
 
 \end{document}
-
