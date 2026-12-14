@@ -30,3 +30,7 @@ features = [
   "search.highlight",
   "content.code.copy"
 ]
+
+[project.theme.font]
+text = "Bricolage Grotesque"
+code = "JetBrains Mono"
