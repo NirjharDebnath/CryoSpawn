@@ -22,16 +22,22 @@
 \thanks{Source code: \url{https://github.com/NirjharDebnath/CryoSpawn}}}
 \author{
 \IEEEauthorblockN{Nirjhar Debnath}
-\IEEEauthorblockA{\textit{Dept. of Computer Science and Engineering} \\
-\textit{Kalyani Government Engineering College}\\
+\IEEEauthorblockA{\textit{Computer Science and Engineering} \\
+\textit{\small Kalyani Government Engineering College}\\
 Kalyani, India \\
 nirjhardebnath2006@gmail.com}
 \and
 \IEEEauthorblockN{Dwaipayan Datta}
-\IEEEauthorblockA{\textit{Dept. of Computer Science and Engineering} \\
-\textit{Kalyani Government Engineering College}\\
+\IEEEauthorblockA{\textit{Computer Science and Engineering} \\
+\textit{\small Kalyani Government Engineering College}\\
 Kalyani, India \\
 dwaidatta@gmail.com}
+\and
+\IEEEauthorblockN{Kousik Dasgupta}
+\IEEEauthorblockA{\textit{Computer Science and Engineering} \\
+\textit{\small Kalyani Government Engineering College}\\
+Kalyani, India \\
+kousik.dasgupta@gmail.com}
 }
 
 \begin{document}
@@ -206,7 +212,7 @@ To hibernate a VM, the manager first pauses it. Firecracker then writes a snapsh
 
 The manager can restart without harm to running or hibernated VMs. Its system service stops only the manager process, not the VMs, and the database records the process ID of every VM. To wake a VM, the manager starts a new Firecracker process, loads the snapshot, and resumes the VM. The clock inside the VM is now behind, because it stopped during hibernation. The manager fixes this. It logs in to the VM over SSH (with up to four tries) and sets the clock to the current time.
 
-A hibernated VM has no running process, so nothing inside the VM can accept a connection. Ghost Proxies solve this problem. A Ghost Proxy is a small forwarding service inside the VM manager. It listens on behalf of a VM on ports 22 (SSH), 80 (HTTP), and 443 (HTTPS). For each VM and port, it listens on a local socket file. It can also listen on a normal network port: 2200 plus the slot number. One shared pool of worker threads handles all connections. The pool is event-driven~\cite{gammo2004epoll}: each worker waits for any connection that has data and serves it, instead of using one thread for each connection. Each new connection wakes only one worker, and up to 512 new connections can wait in line.
+A hibernated VM has no running process, so nothing inside the VM can accept a connection. Ghost Proxies solve this problem. A Ghost Proxy is a small forwarding service inside the VM manager. It listens on behalf of a VM on ports 22 (SSH), 80 (HTTP), and 443 (HTTPS) (optional since Cloudflare handles TLS termination). For each VM and port, it listens on a local socket file. It can also listen on a normal network port: 2200 plus the slot number. One shared pool of worker threads handles all connections. The pool is event-driven~\cite{gammo2004epoll}: each worker waits for any connection that has data and serves it, instead of using one thread for each connection. Each new connection wakes only one worker, and up to 512 new connections can wait in line.
 
 Many connections can arrive at once for one hibernated VM. Without care, each of them would try to wake the VM. The Ghost Proxy prevents this with a waiting room for each VM. The first connection starts the wake-up. It then tries to reach the VM every 40\,ms, up to 250 times (10\,s), until the VM answers. All later connections wait in line until the VM is ready. After that, the proxy copies data in both directions in pieces of 32\,KB. It handles the two directions apart, so one side can finish sending while the other side still sends. A connection closes after 30\,s without data. The proxy serves up to 2048 connections at once. Fig.~\ref{fig:ghost_proxy} shows how the Ghost Proxy handles a connection, and Fig.~\ref{fig:seq_wake} shows the full sequence from creation through hibernation to wake-up.
 
