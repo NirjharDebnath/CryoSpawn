@@ -11,6 +11,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 FIGURES = [
+    "fig_overview",
     "fig_architecture",
     "fig_database",
     "fig_lifecycle",

@@ -10,7 +10,7 @@ import math
 
 from matplotlib.patches import FancyBboxPatch
 
-from style import INK, KINDS, MUTED, TEXT_WIDTH, Box, _text_width, canvas, icon, save
+from style import DATA, INK, KINDS, MUTED, TEXT_WIDTH, Box, _text_width, canvas, icon, save
 
 W = TEXT_WIDTH
 LOOP = 0.16  # room left of column 1 for the users -> projects line
@@ -21,9 +21,9 @@ COL_LEFT = (LOOP, LOOP + COL_W[0] + COL_GAP, LOOP + COL_W[0] + COL_W[1] + 2 * CO
 HEAD_H = 0.18
 ROW = 0.13
 TOP = 3.55
-KEY = "#d97706"  # primary-key icon
+KEY = DATA  # primary-key icon
 SEP = "#e5e7eb"  # row separator lines
-REL = "#475569"
+REL = MUTED  # relationship lines: plain links between tables
 
 # (column, type, badge)
 USERS = [("id", "INTEGER", "PK"), ("username", "TEXT", "UQ"), ("password_hash", "TEXT", ""),

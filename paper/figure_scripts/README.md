@@ -27,6 +27,7 @@ For each figure, the script prints its final size in inches. If a figure does no
 | File | Figure in the paper | Width |
 | --- | --- | --- |
 | `style.py` | Shared colors, fonts, boxes, arrows, icons and the save step | n/a |
+| `fig_overview.py` | The idea at a glance, on the first page | One column |
 | `fig_architecture.py` | Services, shared database and MicroVMs | One column |
 | `fig_database.py` | Tables in the shared database | Two columns |
 | `fig_lifecycle.py` | States of a MicroVM | One column |
@@ -43,18 +44,25 @@ For each figure, the script prints its final size in inches. If a figure does no
 - **Widths:** a figure is one column (3.5 in) or two columns (7.16 in) wide. The save step crops each figure to its drawing, so the figure has no outer margin.
 - **Font:** sans-serif. The scripts use Arial or Helvetica when one is installed. Otherwise they use DejaVu Sans, which ships with matplotlib.
 - **Icons:** icons come from the Font Awesome Free icon font in the `fontawesomefree` package. Use them by name, for example `icon_name="server"`. Do not draw icons by hand.
-- **Colors:** each color has one meaning in every figure.
+- **Colors:** each color has one meaning in every figure, for boxes, arrows, bands and chart marks. A plain request or connection is a black arrow. Use the names from `style.py` (for example `kind="frozen"` or `color=WAKE`), not raw color codes.
 
-| Color | Meaning |
-| --- | --- |
-| Violet | Outside world: users, browsers, the Internet |
-| Blue | Web apps: user dashboard and admin panel |
-| Indigo | The VM manager service and its parts |
-| Green | Running VMs, allowed traffic, the fast path |
-| Orange | Hibernation, waking, the wake path |
-| Red | Blocked traffic, removed VMs, failures |
-| Teal | Data and storage |
-| Slate | Host kernel parts, such as the firewall |
+| Name in `style.py` | Color | Meaning |
+| --- | --- | --- |
+| `OUTSIDE` | Pink | Outside world: people, browsers, the Internet, Cloudflare |
+| `HOST` | Slate | Host system: firewall, virtual cables, Nginx, tunnel client |
+| `WEB` | Blue | Web apps: user dashboard, admin panel, browser terminal |
+| `CORE` | Violet | The VM manager and its parts: Ghost Proxy, packet watcher |
+| `DATA` | Gold | Data and storage: database, keys |
+| `RUN` | Green | Running VM, allowed traffic, success, starting a VM |
+| `FROZEN` | Ice cyan | Hibernated VM, hibernating (cold) |
+| `WAKE` | Orange | Waking a VM, the wake path (warm) |
+| `FAIL` | Red | Blocked traffic, removed VM, failure. Boxes have a dashed edge. |
+| `NEUTRAL` | Gray | States in between (booting, restarting), frames and summaries |
+
+Hibernated VMs use the snowflake icon.
+
+> [!IMPORTANT]
+> Some captions in `main.tex` name colors (the lifecycle, Ghost Proxy and results figures). If you change a color, update those captions too.
 
 > [!NOTE]
 > The results chart copies its numbers from `benchmarks/RESULTS.md` and `benchmarks/RESULTS_async.md`. If you run the benchmarks again, update the numbers in `fig_results.py` and in the paper's tables.

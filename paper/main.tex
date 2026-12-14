@@ -40,7 +40,7 @@ dwaidatta@gmail.com}
 \maketitle
 
 \begin{abstract}
-AWS Firecracker runs small virtual machines, called MicroVMs, that start in under a second and use little memory. Each MicroVM runs its own operating system kernel, so it keeps users apart better than a container does. But Firecracker manages only one VM at a time. It does not give out network addresses, keep records, manage users, or free the memory of idle VMs. Cluster tools such as Kubernetes do these jobs, but they are too heavy for a single server. We present \textbf{CryoSpawn}, an open-source manager for Firecracker MicroVMs on one Linux server. CryoSpawn has three parts: a C++ service that runs the VMs, a web dashboard for users, and an admin panel for the whole server. Every VM gets its own private network, and the server blocks traffic between VMs by default. To fit more VMs on one server, CryoSpawn hibernates idle VMs. It saves the memory of a VM to disk and stops the VM, which frees all of its memory. A small forwarding service, the \emph{Ghost Proxy}, keeps a hibernated VM reachable and wakes it when a connection arrives. In our tests, a hibernated VM accepted SSH logins 626.91\,ms after a connection arrived, 2.9 times faster than a cold start. This report describes the design, the database, the networking and hibernation methods, and these measurements.
+AWS Firecracker runs small virtual machines, called MicroVMs, that start in under a second and use little memory. Each MicroVM runs its own operating system kernel, so it keeps users apart better than a container does. But Firecracker manages only one VM at a time. It does not give out network addresses, keep records, manage users, or free the memory of idle VMs. Cluster tools such as Kubernetes do these jobs, but they are too heavy for a single server. We present \textbf{CryoSpawn}, an open-source manager for Firecracker MicroVMs on one Linux server. CryoSpawn has three parts: a C++ service that runs the VMs, a web dashboard for users, and an admin panel for the whole server. Every VM gets its own private network, and the server blocks traffic between VMs by default. To fit more VMs on one server, CryoSpawn hibernates idle VMs. It saves the memory of a VM to disk and stops the VM, which frees all of its memory. A small forwarding service, the \emph{Ghost Proxy}, keeps a hibernated VM reachable and wakes it when a connection arrives. In our tests, a hibernated VM accepted SSH logins 626.91\,ms after a connection arrived, 2.9 times faster than a cold start. This paper describes the design, the database, the networking and hibernation methods, and these measurements.
 \end{abstract}
 
 \section{Introduction}
@@ -50,13 +50,20 @@ A virtual machine (VM) is a complete computer simulated in software. A container
 
 Firecracker runs one VM per process and nothing more. On a single server, the operator must do the rest by hand: give out IP addresses, create virtual network devices, keep track of which VMs exist, control which user owns which VM, and stop VMs that sit idle. Cluster platforms such as Kubernetes with Kata Containers~\cite{katacontainers} or firecracker-containerd~\cite{firecracker_containerd} do these jobs. But they are built for many servers, and their own overhead is too large for one machine.
 
+\begin{figure}[!t]
+  \centering
+  \includegraphics[width=\columnwidth]{fig_overview}
+  \caption{CryoSpawn from the user's side (top) and the server's side (bottom). While the user works, the VM runs. When the user goes away and the VM is idle, CryoSpawn hibernates it and frees all of its memory. When the user comes back, the first request wakes the VM, and SSH is ready in 0.63\,s, 2.9 times faster than a cold start (Section~\ref{sec:evaluation}).}
+  \label{fig:overview}
+\end{figure}
+
 CryoSpawn fills this gap. It targets setups that need three things at the same time:
 \begin{enumerate}
   \item stronger isolation than containers, because each VM has its own kernel;
   \item many VMs per server for work that runs only now and then~\cite{shahrad2020wild}, because idle VMs hibernate and use no memory;
   \item simple operation on one server, with no cluster software.
 \end{enumerate}
-Typical uses are shared lab machines for students, test and preview environments that sleep when unused, sandboxes for untrusted code or AI agents, and small hosting setups on one server. CryoSpawn does not try to run across several servers, move running VMs between servers, or serve large numbers of always-busy services.
+Fig.~\ref{fig:overview} shows the main idea from both sides: the user always finds the VM, but the server spends memory only on VMs that are in use. Typical uses are shared lab machines for students, test and preview environments that sleep when unused, sandboxes for untrusted code or AI agents, and small hosting setups on one server. CryoSpawn does not try to run across several servers, move running VMs between servers, or serve large numbers of always-busy services.
 
 CryoSpawn does not replace Firecracker. It manages Firecracker processes on one Linux server through three services that run on the same machine: a VM manager service written in C++, a user dashboard written in Python, and an admin panel, also in Python.
 
@@ -142,7 +149,7 @@ The manager starts each Firecracker process in a separate session. Because of th
 \begin{figure}[!t]
   \centering
   \includegraphics[width=\columnwidth]{fig_lifecycle}
-  \caption{The states of a MicroVM. Green arrows lead to a running VM, orange arrows show hibernation and wake-up, and red arrows remove a VM.}
+  \caption{The states of a MicroVM. Green arrows lead to a running VM, the cyan arrow hibernates it, the orange arrow wakes it, and red arrows remove it.}
   \label{fig:lifecycle}
 \end{figure}
 
@@ -246,7 +253,7 @@ Cloud providers give each VM a public IP address and its own DNS name. A server 
 \label{sec:evaluation}
 
 \subsection{Test Setup and Method}
-We report results from the automated benchmark scripts in the repository. We ran them on one ordinary machine: an AMD Ryzen~7 5800HS processor (16 logical cores) with 14.52\,GB of memory, Linux kernel 7.0.0-44-generic, and the ext4 file system.
+We present results from the automated benchmark scripts in the repository. We ran them on one ordinary machine: an AMD Ryzen~7 5800HS processor (16 logical cores) with 14.52\,GB of memory, Linux kernel 7.0.0-44-generic, and the ext4 file system.
 
 Each test VM had one virtual processor, 512\,MiB of memory, and a 3\,GB main disk. The scripts sent requests to the VM manager on the same machine and timed each step with a high-resolution clock. For the cold start, a script asked for the status of the VM every 50\,ms until the VM ran. For SSH readiness, it tried an SSH login through the Ghost Proxy every 100\,ms. Hibernate and wake times are the average of three runs. Disk use is the space that the disk file actually takes on the server.
 
@@ -280,7 +287,7 @@ A wake request to the VM manager took only 6.31\,ms. From a new connection to a 
 \begin{figure}[!t]
   \centering
   \includegraphics[width=\columnwidth]{fig_results_lifecycle}
-  \caption{Measured times to start, hibernate, and wake a VM. Indigo bars are cold starts, and orange bars are hibernation and wake-up.}
+  \caption{Measured times to start, hibernate, and wake a VM. Green bars are cold starts, the cyan bar is hibernation, and orange bars are wake-up.}
   \label{fig:eval_lifecycle}
 \end{figure}
 

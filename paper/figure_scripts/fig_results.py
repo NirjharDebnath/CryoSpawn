@@ -8,16 +8,16 @@ benchmarks/RESULTS_async.md (proxy load test with the asyncio guest server).
 import matplotlib.pyplot as plt
 from matplotlib.ticker import FuncFormatter
 
-from style import (COLUMN_WIDTH, GREEN, GRID, INDIGO, INK, MUTED, ORANGE, RED, TEXT_WIDTH,
+from style import (COLUMN_WIDTH, CORE, FAIL, FROZEN, GRID, INK, MUTED, RUN, TEXT_WIDTH, WAKE,
                    save)
 
 # benchmarks/RESULTS.md, section 1 (milliseconds)
 LIFECYCLE = [
-    ("Cold start:\nVM started", 627.19, INDIGO),
-    ("Cold start:\nSSH ready", 1805.71, INDIGO),
-    ("Hibernate", 582.74, ORANGE),
-    ("Wake through\nthe API", 6.31, ORANGE),
-    ("Wake on traffic:\nSSH ready", 626.91, ORANGE),
+    ("Cold start:\nVM started", 627.19, RUN),
+    ("Cold start:\nSSH ready", 1805.71, RUN),
+    ("Hibernate", 582.74, FROZEN),
+    ("Wake through\nthe API", 6.31, WAKE),
+    ("Wake on traffic:\nSSH ready", 626.91, WAKE),
 ]
 
 # benchmarks/RESULTS_async.md: concurrency, succeeded, requests, req/s, p99 ms
@@ -52,7 +52,7 @@ def concurrency_axis(ax):
 
 def lifecycle_figure():
     """One column: start, hibernate and wake times as horizontal bars."""
-    fig, ax = plt.subplots(figsize=(COLUMN_WIDTH, 2.3))
+    fig, ax = plt.subplots(figsize=(COLUMN_WIDTH, 2.0))
     names = [n for n, _, _ in LIFECYCLE][::-1]
     values = [v for _, v, _ in LIFECYCLE][::-1]
     colors = [c for _, _, c in LIFECYCLE][::-1]
@@ -72,7 +72,7 @@ def lifecycle_figure():
 
 def proxy_figure():
     """Two columns: Ghost Proxy throughput and 99th percentile delay, side by side."""
-    fig = plt.figure(figsize=(TEXT_WIDTH, 2.6))
+    fig = plt.figure(figsize=(TEXT_WIDTH, 1.9))
     grid = fig.add_gridspec(1, 2, wspace=0.22)
     conc = list(range(len(PROXY)))  # category positions
     ok = [s == r for _, s, r, _, _ in PROXY]
@@ -80,13 +80,13 @@ def proxy_figure():
     # (a) Throughput
     ax = fig.add_subplot(grid[0])
     rps = [v for *_, v, _ in PROXY]
-    ax.plot(conc, rps, color=GREEN, lw=2.4, zorder=2)
-    ax.scatter(conc, rps, s=42, zorder=3, color=[GREEN if k else RED for k in ok],
+    ax.plot(conc, rps, color=CORE, lw=2.0, zorder=2)
+    ax.scatter(conc, rps, s=30, zorder=3, color=[CORE if k else FAIL for k in ok],
                edgecolor="white", linewidth=1.0)
     ax.annotate("peak 8,242", (4, 8241.5), xytext=(-6, 0), textcoords="offset points",
                 fontsize=6.3, color=INK, ha="right", va="center")
     ax.text(-0.2, 7300, "red point (1k):\n684 of 2,000\nsucceeded", fontsize=6.3,
-            color=RED, ha="left", va="top")
+            color=FAIL, ha="left", va="top")
     ax.set_ylim(0, 9500)
     ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v / 1000:g}k" if v else "0"))
     ax.set_ylabel("Requests per second", color=INK)
@@ -98,8 +98,8 @@ def proxy_figure():
     # (b) 99th percentile delay
     ax = fig.add_subplot(grid[1])
     p99 = [v for *_, v in PROXY]
-    ax.plot(conc, p99, color=INDIGO, lw=2.4, zorder=2)
-    ax.scatter(conc, p99, s=42, zorder=3, color=[INDIGO if k else RED for k in ok],
+    ax.plot(conc, p99, color=CORE, lw=2.0, zorder=2)
+    ax.scatter(conc, p99, s=30, zorder=3, color=[CORE if k else FAIL for k in ok],
                edgecolor="white", linewidth=1.0)
     ax.annotate("1,052 ms", (5, 1052.43), xytext=(-6, 0), textcoords="offset points",
                 fontsize=6.3, color=INK, ha="right", va="center")

@@ -47,31 +47,38 @@ matplotlib.rcParams.update(
     }
 )
 
-# Semantic colors. Each color has one meaning in every figure.
+# Neutral colors: text, plain arrows (requests and connections) and chart grids.
 INK = "#111827"
 MUTED = "#4b5563"
 GRID = "#e5e7eb"
+NEUTRAL = "#9ca3af"
 
-VIOLET = "#7c3aed"  # outside world: users, browsers, the Internet, entry points
-BLUE = "#2563eb"  # web apps: user dashboard and admin panel
-INDIGO = "#3730a3"  # the core VM manager service
-GREEN = "#16a34a"  # running VMs, allowed traffic, fast path
-ORANGE = "#ea580c"  # hibernation, waking, the wake path
-RED = "#dc2626"  # blocked traffic, removed VMs, failures
-TEAL = "#0d9488"  # storage and data: database, disks, snapshots
-SLATE = "#475569"  # host kernel parts: firewall, network devices
+# Semantic colors. Each color has exactly one meaning in every figure, for boxes,
+# arrows, bands and chart marks alike. A plain request or connection uses INK.
+# Parts of the system (what a box is):
+OUTSIDE = "#db2777"  # outside world: people, browsers, the Internet, Cloudflare
+HOST = "#475569"  # host system: firewall, virtual cables, Nginx, tunnel client
+WEB = "#2563eb"  # web apps: user dashboard, admin panel, browser terminal
+CORE = "#7c3aed"  # the VM manager and its parts: Ghost Proxy, packet watcher
+DATA = "#ca8a04"  # data and storage: database, keys, disks
+# States of a VM and of traffic (what is happening):
+RUN = "#16a34a"  # running VM, allowed traffic, success, starting
+FROZEN = "#0891b2"  # hibernated VM, hibernating ("cryo": cold)
+WAKE = "#ea580c"  # waking a VM, the wake path ("thaw": warm)
+FAIL = "#dc2626"  # blocked traffic, removed VM, failure (always dashed in boxes)
 
 # Box styles: edge color, fill color, title color, dashed edge
 KINDS = {
-    "outside": (VIOLET, "#f3edff", "#5b21b6", False),
-    "web": (BLUE, "#e8f0ff", "#1e40af", False),
-    "core": (INDIGO, "#e9e8fb", "#312e81", False),
-    "vm": (GREEN, "#e7f8ec", "#166534", False),
-    "sleep": (ORANGE, "#fff0e5", "#9a3412", False),
-    "danger": (RED, "#fdecec", "#991b1b", True),
-    "data": (TEAL, "#e3f6f4", "#115e59", False),
-    "kernel": (SLATE, "#eef1f5", "#1f2937", False),
-    "plain": ("#9ca3af", "white", INK, False),
+    "outside": (OUTSIDE, "#fdeaf3", "#9d174d", False),
+    "host": (HOST, "#eef1f5", "#1f2937", False),
+    "web": (WEB, "#e8f0ff", "#1e40af", False),
+    "core": (CORE, "#f1eafe", "#5b21b6", False),
+    "data": (DATA, "#fdf6d8", "#854d0e", False),
+    "run": (RUN, "#e7f8ec", "#166534", False),
+    "frozen": (FROZEN, "#e0f5fa", "#155e75", False),
+    "wake": (WAKE, "#fff0e5", "#9a3412", False),
+    "fail": (FAIL, "#fdecec", "#991b1b", True),
+    "plain": (NEUTRAL, "white", INK, False),
 }
 
 LINE_HEIGHT = 1.28  # line spacing as a multiple of the font size
