@@ -14,9 +14,9 @@ Nginx and Cloudflare Tunnel are optional ingress components. Nginx routes the da
 
 ## Quick start
 
-**Requirements:** Linux with KVM (`/dev/kvm`), a compatible Firecracker executable, C++17 compiler and SQLite development headers, networking/filesystem utilities, and Python 3. See [Setup](pages/docs/SETUP.md) for the full list and configuration notes.
+**Requirements:** Linux with KVM (`/dev/kvm`), a compatible Firecracker executable, C++17 compiler and SQLite development headers, networking/filesystem utilities, and Python 3. See [Setup](public_website/docs/SETUP.md) for the full list and configuration notes.
 
-For an interactive installation that configures Firecracker, assets, secrets, systemd services, and optional Nginx/Cloudflare ingress, see the [installer guide](pages/docs/SETUP.md#interactive-installer). The installer can optionally remove documentation and benchmark files at the end; choose **No** to keep them.
+For an interactive installation that configures Firecracker, assets, secrets, systemd services, and optional Nginx/Cloudflare ingress, see the [installer guide](public_website/docs/SETUP.md#interactive-installer). The installer can optionally remove documentation and benchmark files at the end; choose **No** to keep them.
 
 For a manual setup, prepare a virtual environment and build the daemon:
 
@@ -49,21 +49,21 @@ export CRYOSPAWN_SECRET_KEY="$(python3 -c 'import secrets; print(secrets.token_h
 
 Open `http://127.0.0.1:9091`, sign in as `hostadmin`, and start the daemon. Open `http://127.0.0.1:8080` for the tenant dashboard. A fresh tenant database creates `admin` / `admin123`; change that password or create another administrator before exposing the dashboard.
 
-See [Setup & operations](pages/docs/SETUP.md) for first login, asset compatibility, test commands, and environment variables.
+See [Setup & operations](public_website/docs/SETUP.md) for first login, asset compatibility, test commands, and environment variables.
 
 ## Documentation
 
-- [Quick system overview](pages/docs/index.md)
-- [Architecture and design](pages/docs/DESIGN.md)
-- [Setup and operations](pages/docs/SETUP.md)
-- [HTTP and WebSocket API](pages/docs/API.md)
-- [Browser SSH console](pages/docs/CONSOLE.md)
-- [Host admin panel](pages/docs/ADMIN.md)
-- [Cloudflare Tunnel and Nginx](pages/docs/DNS.md)
-- [Known issues and operational limits](pages/docs/KNOWN-ISSUES.md)
-- [Roadmap](pages/docs/ROADMAP.md)
-- [Interactive architecture flow map](pages/flow/index.html)
+- [Quick system overview](public_website/docs/index.md)
+- [Architecture and design](public_website/docs/DESIGN.md)
+- [Setup and operations](public_website/docs/SETUP.md)
+- [HTTP and WebSocket API](public_website/docs/API.md)
+- [Browser SSH console](public_website/docs/CONSOLE.md)
+- [Host admin panel](public_website/docs/ADMIN.md)
+- [Cloudflare Tunnel and Nginx](public_website/docs/DNS.md)
+- [Known issues and operational limits](public_website/docs/KNOWN-ISSUES.md)
+- [Roadmap](public_website/docs/ROADMAP.md)
+- [Interactive architecture flow map](public_website/flow/index.html)
 
-The Pages workflow builds `pages/docs/` with Zensical and publishes it alongside `pages/index.html` and the static flow map in `pages/flow/`.
+The Pages workflow builds `public_website/docs/` with Zensical and publishes it alongside `public_website/index.html` and the static flow map in `public_website/flow/`.
 
-The installer registers `cryospawn-daemon`, `cryospawn-admin`, and `cryospawn-frontend` systemd services and installs `cryospawn` / `cryospawn-ctl` commands for service control. See [Setup and operations](pages/docs/SETUP.md) for installer prompts, deployment security, and manual operation.
+The installer registers `cryospawn-daemon`, `cryospawn-admin`, and `cryospawn-frontend` systemd services and installs `cryospawn` / `cryospawn-ctl` commands for service control. See [Setup and operations](public_website/docs/SETUP.md) for installer prompts, deployment security, and manual operation.
