@@ -488,6 +488,12 @@ def index():
         return redirect('/dashboard')
     return send_from_directory(app.static_folder, 'landing.html')
 
+@app.route('/home')
+@app.route('/home/')
+def serve_home_landing():
+    """Serve the local landing page directly even when the user is already signed in."""
+    return send_from_directory(app.static_folder, 'landing.html')
+
 @app.route('/login')
 @app.route('/login/')
 def serve_login():

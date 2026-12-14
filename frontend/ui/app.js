@@ -318,7 +318,7 @@ function renderProjects(vms, persistedProjects) {
             <a href="${href}" data-project-card="${escapeHtml(proj.name)}" class="alpine-project-card block rounded-2xl p-5 group">
                 <div class="flex items-start justify-between gap-2">
                     <div class="flex items-center gap-2.5 min-w-0">
-                        <span class="cryo-icon-box w-8 h-8 rounded-xl flex items-center justify-center p-1.5 shrink-0"><img src="/favicon.svg" alt="" class="w-full h-full object-contain"></span>
+                        <span class="w-8 h-8 flex items-center justify-center shrink-0"><img src="/favicon.svg" alt="" class="w-full h-full object-contain"></span>
                         <h4 class="cryo-project-title text-base font-bold truncate">${escapeHtml(proj.name)}</h4>
                     </div>
                     ${cueBadge}
@@ -2116,7 +2116,7 @@ function applyUserTheme(dark) {
     }
     if (typeof document.querySelector === 'function') {
         const subLabel = document.querySelector('.alpine-sidebar p.text-\\[11px\\]');
-        if (subLabel) subLabel.textContent = dark ? 'Alpine Moonlight Cloud' : 'Alpine Daylight Cloud';
+        if (subLabel) subLabel.textContent = dark ? 'Empheral Linux MicroVM Cloud' : 'Empheral Linux MicroVM Cloud';
     }
 
     if (Array.isArray(consoleTabs)) {
