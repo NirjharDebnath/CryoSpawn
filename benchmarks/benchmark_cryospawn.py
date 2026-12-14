@@ -178,7 +178,7 @@ def main():
 
     try:
         # 1. Lifecycle Benchmarks (1x Cold Boot + N x Hibernate/Wake on the same VM)
-        cold_api_ms, cold_ssh_ms, hib_ms, wake_api_ms, proxy_autowake_ms = [], [], [], [], []
+        cold_api_ms, cold_ssh_ms, hib_ms, wake_api_ms, proxy_autowake_ms, proxy_autowake_banner_ms = [], [], [], [], [], []
         snap_mb, mem_mb, disk_actual_mb = [], [], []
 
         name = f"bench-vm-{int(time.time())}"
@@ -224,12 +224,25 @@ def main():
             wr.raise_for_status()
             wake_api_ms.append((time.perf_counter() - tw0) * 1000.0)
 
-            # Ghost Proxy Auto-Wake
+            # Ghost Proxy Auto-Wake (Hibernated -> SSH command)
             requests.post(f"{base_url}/vms/{uuid}/hibernate", headers=headers, timeout=120).raise_for_status()
             tp0 = time.perf_counter()
             r_ssh = ssh_exec(uds_22, key_path, "true", timeout=15)
             if r_ssh.returncode == 0:
                 proxy_autowake_ms.append((time.perf_counter() - tp0) * 1000.0)
+
+            # Ghost Proxy Auto-Wake (Hibernated -> TCP/Banner ready, no SSH handshake)
+            requests.post(f"{base_url}/vms/{uuid}/hibernate", headers=headers, timeout=120).raise_for_status()
+            tb0 = time.perf_counter()
+            sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            sock.settimeout(15.0)
+            try:
+                sock.connect(uds_22)
+                banner = sock.recv(64)
+                if banner:
+                    proxy_autowake_banner_ms.append((time.perf_counter() - tb0) * 1000.0)
+            finally:
+                sock.close()
 
         results["lifecycle"] = {
             "iterations": args.iterations,
@@ -237,6 +250,7 @@ def main():
             "cold_boot_ssh_ready_ms": round(statistics.mean(cold_ssh_ms), 2),
             "hibernate_ms": round(statistics.mean(hib_ms), 2),
             "wake_api_ms": round(statistics.mean(wake_api_ms), 2),
+            "ghost_proxy_autowake_banner_ms": round(statistics.mean(proxy_autowake_banner_ms), 2) if proxy_autowake_banner_ms else 0.0,
             "ghost_proxy_autowake_ssh_ms": round(statistics.mean(proxy_autowake_ms), 2) if proxy_autowake_ms else 0.0,
             "state_snap_mb": round(statistics.mean(snap_mb), 2) if snap_mb else 0.0,
             "mem_ram_mb": round(statistics.mean(mem_mb), 2) if mem_mb else 0.0,
@@ -333,6 +347,7 @@ def main():
         f"| Cold Boot (SSH Ready) | {lc.get('cold_boot_ssh_ready_ms', 0)} ms |",
         f"| Hibernate (`/snapshot/create`) | {lc.get('hibernate_ms', 0)} ms |",
         f"| Warm Wake (API `/wake`) | {lc.get('wake_api_ms', 0)} ms |",
+        f"| Ghost Proxy Auto-Wake (Hibernated → Banner, no SSH) | {lc.get('ghost_proxy_autowake_banner_ms', 0)} ms |",
         f"| Ghost Proxy Auto-Wake (Hibernated → SSH) | {lc.get('ghost_proxy_autowake_ssh_ms', 0)} ms |",
         f"| Sparse RootFS Disk Usage | {lc.get('sparse_rootfs_actual_mb', 0)} MB (3 GB logical) |",
         f"| RAM Footprint (Running → Hibernated) | 512 MB → 0 MB (100% freed) |",
