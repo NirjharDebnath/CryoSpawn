@@ -32,7 +32,10 @@
   --deny-soft: rgba(187, 70, 70, .14);
 
   --radius: 14px;
-  --font: "Space Grotesk", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font: "Bricolage Grotesque", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --display: "Instrument Serif", Georgia, serif;
+  --ease-out: cubic-bezier(.22, 1, .36, 1);
+  --ease-spring: cubic-bezier(.34, 1.56, .64, 1);
   --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Consolas, monospace;
 }
 
@@ -70,12 +73,13 @@ html.moonlight {
 }
 
 * { box-sizing: border-box; }
-html { scroll-behavior: smooth; font-size: 13.5px; }
+html { scroll-behavior: smooth; font-size: 14px; }
 body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
   font-family: var(--font);
+  font-optical-sizing: auto;
   -webkit-font-smoothing: antialiased;
   overflow-x: hidden;
   transition: background .4s ease, color .3s ease;
@@ -149,7 +153,7 @@ a:hover { color: color-mix(in srgb, var(--ice) 75%, var(--text)); }
 
 /* ---------- hero ---------- */
 .hero { padding: 44px 0 14px; }
-.hero h1 { font-weight: 700; font-size: clamp(2rem, 4.2vw, 3rem); letter-spacing: -.02em; line-height: 1.05; }
+.hero h1 { font-family: var(--display); font-weight: 400; font-size: clamp(2.6rem, 6vw, 4.4rem); letter-spacing: -.01em; line-height: .98; }
 .hero h1 .grad {
   background: linear-gradient(90deg, var(--ice), #5e8fb3 55%, var(--disk));
   -webkit-background-clip: text; background-clip: text; color: transparent;
@@ -162,7 +166,7 @@ a:hover { color: color-mix(in srgb, var(--ice) 75%, var(--text)); }
 .section { padding: 40px 0; }
 .section-head { margin-bottom: 18px; }
 .eyebrow { font-family: var(--mono); font-size: .76rem; letter-spacing: .14em; text-transform: uppercase; color: var(--ice); }
-.section h2 { font-weight: 700; letter-spacing: -.01em; margin: 6px 0 8px; }
+.section h2 { font-family: var(--display); font-weight: 400; font-size: clamp(2rem, 3.6vw, 2.8rem); letter-spacing: -.005em; line-height: 1.05; margin: 6px 0 10px; }
 .section p.sub { color: var(--muted); max-width: 760px; margin: 0; }
 
 .panel {
@@ -326,7 +330,7 @@ a:hover { color: color-mix(in srgb, var(--ice) 75%, var(--text)); }
 .flow { padding: 16px; margin-top: 18px; scroll-margin-top: 80px; }
 .flow-title { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .flow-title .ico { width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; font-size: 1.3rem; color: var(--c); background: color-mix(in srgb, var(--c) 15%, transparent); border: 1px solid color-mix(in srgb, var(--c) 40%, transparent); }
-.flow-title h3 { margin: 0; font-size: 1.25rem; font-weight: 700; }
+.flow-title h3 { margin: 0; font-family: var(--display); font-size: 1.7rem; font-weight: 400; }
 .flow-title .trig { font: 11.5px var(--mono); color: var(--muted); }
 .flow-actions { margin-left: auto; display: flex; gap: 6px; }
 .flow-note { margin-top: 14px; font-size: .86rem; color: var(--muted); border-left: 3px solid var(--wake); padding: 6px 12px; background: var(--wake-soft); border-radius: 0 8px 8px 0; }
@@ -364,9 +368,27 @@ a:hover { color: color-mix(in srgb, var(--ice) 75%, var(--text)); }
   .seq-actor .a-lbl { font-size: 9.5px; }
 }
 
+/* ---------- hover states ---------- */
+.btn-scn:active, .btn-ctl:active { scale: .96; }
+.site-nav .nav-link { position: relative; }
+.site-nav .nav-link::after {
+  content: ""; position: absolute; left: .5rem; right: .5rem; bottom: .2rem; height: 1.5px; border-radius: 2px;
+  background: var(--ice); scale: 0 1; transform-origin: left; transition: scale .35s var(--ease-out);
+}
+.site-nav .nav-link:hover::after { scale: 1 1; }
+.flow-nav a { transition: color .2s ease, border-color .2s ease, background .2s ease, translate .3s var(--ease-spring); }
+.flow-nav a:hover { background: var(--ice-soft); translate: 0 -2px; }
+footer a { transition: color .2s ease; }
+
 /* footer */
 footer { border-top: 1px solid var(--line); color: var(--muted); font-size: .88rem; padding: 22px 0 30px; margin-top: 20px; }
 
+a:focus-visible, button:focus-visible, input:focus-visible, .btn-scn:focus-visible, .btn-ctl:focus-visible {
+  outline: 2px solid var(--ice);
+  outline-offset: 2px;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .flow-nav a:hover { translate: none; }
   .edge.flow, .thread .spin, .node.pulse .lamp, .vm rect.box { animation: none !important; }
 }
