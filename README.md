@@ -62,6 +62,7 @@ See [Setup & operations](public_website/docs/SETUP.md) for first login, asset co
 - [Cloudflare Tunnel and Nginx](public_website/docs/DNS.md)
 - [Known issues and operational limits](public_website/docs/KNOWN-ISSUES.md)
 - [Roadmap](public_website/docs/ROADMAP.md)
+- [Paper figure scripts](paper/figure_scripts/README.md): rebuild the figures in the research paper
 - [Interactive architecture flow map](public_website/flow/index.html)
 
 The Pages workflow builds `public_website/docs/` with Zensical and publishes it alongside `public_website/index.html` and the static flow map in `public_website/flow/`.
