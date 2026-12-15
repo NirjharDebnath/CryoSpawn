@@ -61,8 +61,8 @@ def lifecycle_figure():
         ax.text(bar.get_width() + 30, bar.get_y() + bar.get_height() / 2,
                 f"{v:,.0f} ms" if v >= 10 else f"{v:.2f} ms", va="center", ha="left",
                 fontsize=6.5, color=INK)
-    ax.set_xlim(0, 2250)
-    ax.set_xticks([0, 500, 1000, 1500, 2000])
+    ax.set_xlim(0, 3150)
+    ax.set_xticks([0, 500, 1000, 1500, 2000, 2500, 3000])
     ax.set_xlabel("Time (ms)", color=INK)
     ax.grid(axis="x", color=GRID, lw=0.6)
     ax.tick_params(axis="y", length=0)

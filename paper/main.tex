@@ -59,7 +59,7 @@ Firecracker runs one VM per process and nothing more. On a single server, the op
 \begin{figure}[!t]
   \centering
   \includegraphics[width=\columnwidth]{fig_overview}
-  \caption{CryoSpawn from the user's side (top) and the server's side (bottom). While the user works, the VM runs. When the user goes away and the VM is idle, CryoSpawn hibernates it and frees all of its memory. When the user comes back, the first request wakes the VM, and SSH is ready in 0.63\,s, 2.9 times faster than a cold start (Section~\ref{sec:evaluation}).}
+  \caption{CryoSpawn from the user's side (top) and the server's side (bottom). While the user works, the VM runs. When the user goes away and the VM is idle, CryoSpawn hibernates it and frees all of its memory. When the user comes back, the first request wakes the VM, and SSH is ready in 0.28\,s, 9.6 times faster than a cold start (Section~\ref{sec:evaluation}).}
   \label{fig:overview}
 \end{figure}
 
@@ -369,7 +369,18 @@ The hibernation and wake-on-traffic design of CryoSpawn relates to research on r
 
 We presented \textbf{CryoSpawn}, a lightweight manager for AWS Firecracker MicroVMs on a single server. A C++ service runs the VMs, and two Python web apps serve users and administrators. All three share one SQLite database. CryoSpawn gives each VM its own network and blocks traffic between VMs by default. It hibernates idle VMs, which frees all of their memory, and its Ghost Proxies wake them again when traffic arrives. In our tests, a hibernated VM was ready for SSH 278.55\,ms after a connection arrived, 9.6 times faster than a cold start. The source code, documentation, interactive flow map, and benchmark scripts are available at \url{https://github.com/NirjharDebnath/CryoSpawn}.
 
-\begin{table*}[!t]
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\clearpage
+\onecolumn
+\appendices
+\section{The Main Flows, Step by Step}
+\label{app:flows}
+
+Table~\ref{tab:all_flows} describes the 14 main flows in CryoSpawn. These are the same flows as in the interactive flow map~\cite{cryospawn_flow}. For each flow, the table gives the event that starts it and the steps that follow, across the web apps, the VM manager, the database, the firewall, and Firecracker.
+
+\begin{table}[ht!]
   \scriptsize
   \centering
   \caption{The 14 Main Flows of CryoSpawn, Step by Step (Interactive Version: \url{https://nirjhardebnath.github.io/CryoSpawn/flow/})}
@@ -396,15 +407,6 @@ We presented \textbf{CryoSpawn}, a lightweight manager for AWS Firecracker Micro
     \flowgroup{Storage}
     14. Extra disk & User creates and attaches a disk & Save the disk record $\rightarrow$ create an empty disk file and format it $\rightarrow$ on attach, record the VM $\rightarrow$ if the VM runs, restart it so that it starts with the new disk. \\ \hline
   \end{tabularx}
-\end{table*}
-
-\appendices
-\section{The Main Flows, Step by Step}
-\label{app:flows}
-
-Table~\ref{tab:all_flows} describes the 14 main flows in CryoSpawn. These are the same flows as in the interactive flow map~\cite{cryospawn_flow}. For each flow, the table gives the event that starts it and the steps that follow, across the web apps, the VM manager, the database, the firewall, and Firecracker.
-
-\bibliographystyle{IEEEtran}
-\bibliography{references}
+\end{table}
 
 \end{document}

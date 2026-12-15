@@ -42,7 +42,7 @@ def main():
              size=6.6, sub_size=5.8, icon_name="laptop-code")
     u2 = box(ax, PX[1], USER_Y, PHASE_W, BH, "Goes away", "the VM is idle",
              kind="outside", size=6.6, sub_size=5.8, icon_name="mug-hot")
-    u3 = box(ax, PX[2], USER_Y, PHASE_W, BH, "Comes back", "SSH ready in 0.63 s",
+    u3 = box(ax, PX[2], USER_Y, PHASE_W, BH, "Comes back", "SSH ready in 0.28 s",
              kind="outside", size=6.6, sub_size=5.8, icon_name="terminal")
 
     # Server lane: what CryoSpawn does at the same time

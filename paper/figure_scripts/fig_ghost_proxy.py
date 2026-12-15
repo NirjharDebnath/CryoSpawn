@@ -12,16 +12,16 @@ R = RIGHT_EDGE - HALF_W / 2
 
 
 def main():
-    W, H = COLUMN_WIDTH, 3.0
+    W, H = COLUMN_WIDTH, 3.08
     fig, ax = canvas(W, H)
 
-    src = box(ax, FULL_X, 2.79, FULL_W, 0.34, "Incoming connections",
+    src = box(ax, FULL_X, 2.87, FULL_W, 0.34, "Incoming connections",
               "from the browser terminal, Nginx or an SSH client", kind="outside", sub_size=6,
               icon_name="users")
-    lis = box(ax, FULL_X, 2.29, FULL_W, 0.34, "Listening sockets",
-              "one local socket per VM port (22, 80, 443)  ·  optional TCP port 2200 + VM number",
+    lis = box(ax, FULL_X, 2.33, FULL_W, 0.42, "Listening sockets",
+              "one local socket per VM port (22, 80, 443)\noptional TCP port 2200 + VM number",
               kind="core", sub_size=6, icon_name="plug")
-    pool = box(ax, FULL_X, 1.79, FULL_W, 0.34, "Shared worker pool",
+    pool = box(ax, FULL_X, 1.77, FULL_W, 0.34, "Shared worker pool",
                "event-driven, up to 2048 open connections", kind="core", sub_size=6,
                icon_name="gears")
     fast = box(ax, L, 1.19, HALF_W, 0.42, "Fast path", "VM is running:\nconnect to it at once",
