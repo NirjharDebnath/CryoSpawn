@@ -22,13 +22,13 @@ LIFECYCLE = [
 
 # benchmarks/RESULTS_async.md: concurrency, succeeded, requests, req/s, p99 ms
 PROXY = [
-    (1, 400, 400, 2231.6, 0.50),
-    (10, 400, 400, 6147.4, 3.83),
-    (50, 400, 400, 9432.2, 7.14),
-    (100, 400, 400, 10290.5, 9.27),
-    (250, 500, 500, 8786.4, 25.29),
-    (500, 1000, 1000, 9463.6, 46.06),
-    (1000, 855, 2000, 84.1, 103.83),
+    (1, 400, 400, 2272.2, 0.60),
+    (10, 400, 400, 7975.5, 1.71),
+    (50, 400, 400, 10263.0, 5.08),
+    (100, 400, 400, 8523.3, 12.84),
+    (250, 500, 500, 7224.7, 33.78),
+    (500, 1000, 1000, 903.5, 1030.42),
+    (1000, 788, 2000, 77.6, 108.85),
 ]
 
 
@@ -83,11 +83,12 @@ def proxy_figure():
     ax.plot(conc, rps, color=CORE, lw=2.0, zorder=2)
     ax.scatter(conc, rps, s=30, zorder=3, color=[CORE if k else FAIL for k in ok],
                edgecolor="white", linewidth=1.0)
-    ax.annotate("peak 8,242", (4, 8241.5), xytext=(-6, 0), textcoords="offset points",
-                fontsize=6.3, color=INK, ha="right", va="center")
-    ax.text(-0.2, 7300, "red point (1k):\n684 of 2,000\nsucceeded", fontsize=6.3,
-            color=FAIL, ha="left", va="top")
-    ax.set_ylim(0, 9500)
+    ax.annotate("peak 10,263", (2, 10263), xytext=(0, 5), textcoords="offset points",
+                fontsize=6.3, color=INK, ha="center", va="bottom")
+    ax.annotate("788 of 2,000\nsucceeded", (6, 77.6), xytext=(4, 32),
+                textcoords="offset points", fontsize=6.3, color=FAIL, ha="right",
+                va="bottom")
+    ax.set_ylim(0, 11800)
     ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v / 1000:g}k" if v else "0"))
     ax.set_ylabel("Requests per second", color=INK)
     concurrency_axis(ax)
@@ -101,7 +102,7 @@ def proxy_figure():
     ax.plot(conc, p99, color=CORE, lw=2.0, zorder=2)
     ax.scatter(conc, p99, s=30, zorder=3, color=[CORE if k else FAIL for k in ok],
                edgecolor="white", linewidth=1.0)
-    ax.annotate("1,052 ms", (5, 1052.43), xytext=(-6, 0), textcoords="offset points",
+    ax.annotate("1,030 ms", (5, 1030.42), xytext=(-6, 0), textcoords="offset points",
                 fontsize=6.3, color=INK, ha="right", va="center")
     ax.set_yscale("log")
     ax.set_ylim(0.3, 3000)
