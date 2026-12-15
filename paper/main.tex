@@ -46,7 +46,7 @@ kousik.dasgupta@gmail.com}
 \maketitle
 
 \begin{abstract}
-AWS Firecracker runs small virtual machines, called MicroVMs, that start in under a second and use little memory. Each MicroVM runs its own operating system kernel, so it keeps users apart better than a container does. But Firecracker manages only one VM at a time. It does not give out network addresses, keep records, manage users, or free the memory of idle VMs. Cluster tools such as Kubernetes do these jobs, but they are too heavy for a single server. We present \textbf{CryoSpawn}, an open-source manager for Firecracker MicroVMs on one Linux server. CryoSpawn has three parts: a C++ service that runs the VMs, a web dashboard for users, and an admin panel for the whole server. Every VM gets its own private network, and the server blocks traffic between VMs by default. To fit more VMs on one server, CryoSpawn hibernates idle VMs. It saves the memory of a VM to disk and stops the VM, which frees all of its memory. A small forwarding service, the \emph{Ghost Proxy}, keeps a hibernated VM reachable and wakes it when a connection arrives. In our tests, a hibernated VM accepted SSH logins 278.55\,ms after a connection arrived, 9.6 times faster than a cold start. This paper describes the design, the database, the networking and hibernation methods, and these measurements.
+AWS Firecracker runs small virtual machines, called MicroVMs, that start in under a second and use little memory. Each MicroVM runs its own operating system kernel, so it keeps users apart better than a container does. But Firecracker manages only one VM at a time. It does not give out network addresses, keep records, manage users, or free the memory of idle VMs. Cluster tools such as Kubernetes do these jobs, but they are too heavy for a single server. We present \textbf{CryoSpawn}, an open-source manager for Firecracker MicroVMs on one Linux server. CryoSpawn has three parts: a C++ service that runs the VMs, a web dashboard for users, and an admin panel for the whole server. Every VM gets its own private network, and the server blocks traffic between VMs by default. To fit more VMs on one server, CryoSpawn hibernates idle VMs. It saves the memory of a VM to disk and stops the VM, which frees all of its memory. A small forwarding service, the \emph{Ghost Proxy}, keeps a hibernated VM reachable and wakes it when a connection arrives. In our tests, a hibernated VM accepted SSH logins 285.94\,ms after a connection arrived, 6.3 times faster than a cold start (and reached the SSH banner in 128.14\,ms). This paper describes the design, the database, the networking and hibernation methods, and these measurements.
 \end{abstract}
 
 \section{Introduction}
@@ -59,7 +59,7 @@ Firecracker runs one VM per process and nothing more. On a single server, the op
 \begin{figure}[!t]
   \centering
   \includegraphics[width=\columnwidth]{fig_overview}
-  \caption{CryoSpawn from the user's side (top) and the server's side (bottom). While the user works, the VM runs. When the user goes away and the VM is idle, CryoSpawn hibernates it and frees all of its memory. When the user comes back, the first request wakes the VM, and SSH is ready in 0.28\,s, 9.6 times faster than a cold start (Section~\ref{sec:evaluation}).}
+  \caption{CryoSpawn from the user's side (top) and the server's side (bottom). While the user works, the VM runs. When the user goes away and the VM is idle, CryoSpawn hibernates it and frees all of its memory. When the user comes back, the first request wakes the VM, and SSH is ready in 0.29\,s, 6.3 times faster than a cold start (Section~\ref{sec:evaluation}).}
   \label{fig:overview}
 \end{figure}
 
@@ -259,16 +259,16 @@ Cloud providers give each VM a public IP address and its own DNS name. A server 
 \label{sec:evaluation}
 
 \subsection{Test Setup and Method}
-We present results from the automated benchmark scripts in the repository. We ran them on one ordinary machine: an AMD Ryzen~7 5800HS processor (16 logical cores) with 14.52\,GB of memory, Linux kernel 7.0.0-44-generic, and the ext4 file system.
+We present results from the automated benchmark scripts in the repository. We ran them on one ordinary machine: an AMD Ryzen~7 5800HS processor (16 logical cores) with 14.52\,GB of memory, Linux kernel 7.0.0-48-generic, and the ext4 file system.
 
 Each test VM had one virtual processor, 512\,MiB of memory, and a 3\,GB main disk. The scripts sent requests to the VM manager on the same machine and timed each step with a high-resolution clock. For the cold start, a script asked for the status of the VM every 50\,ms until the VM ran. For SSH readiness, it tried an SSH login through the Ghost Proxy every 100\,ms. Hibernate and wake times are the average of three runs. Disk use is the space that the disk file actually takes on the server.
 
-For the load test of the Ghost Proxy, we used two kinds of web server inside the VM. The first was the simple web server of Python, which serves one request at a time, on a VM with one processor. We sent it 400 requests at each level of concurrency. The second was a web server that serves many requests at once from memory, on a VM with two processors. It sent at least 400 requests, and at least twice the number of concurrent connections. A client on the server sent requests through the local socket file of the Ghost Proxy. With the faster server, the test measured the proxy itself, not the limits of the server inside the VM. For the network test between linked VMs, one VM sent ten pings to the other, 0.1\,s apart. For the packet watcher test, one VM pinged a hibernated, linked VM five times, with a one-second timeout for each ping.
+For the load test of the Ghost Proxy, we used two kinds of web server inside the VM. The first was the simple web server of Python, which serves one request at a time, on a VM with one processor. We sent it 400 requests at each level of concurrency. The second was a web server that serves many requests at once from memory, on a VM with two processors. It sent at least 400 requests, and at least twice the number of concurrent connections. A client on the server sent requests through the local socket file of the Ghost Proxy. With the faster server, the test measured the proxy itself, not the limits of the server inside the VM. For the network test between linked VMs, one VM sent ten pings to the other, 0.1\,s apart. For the packet watcher test, one VM sent pings 0.1\,s apart to a hibernated, linked VM until the first reply arrived.
 
 \subsection{Start, Hibernate, Wake, and Memory Use}
-Table~\ref{tab:eval_lifecycle} lists the results, and Fig.~\ref{fig:eval_lifecycle} shows the times. From a cold start, Firecracker started the VM after 1500.06\,ms, and SSH was ready after 2677.95\,ms. Hibernating a VM with 512\,MB of memory took 1135.41\,ms. After that, the VM used no memory on the server. Its main disk took 1519.45\,MB on the server, although its size was 3\,GB.
+Table~\ref{tab:eval_lifecycle} lists the results, and Fig.~\ref{fig:eval_lifecycle} shows the times. From a cold start, Firecracker started the VM after 682.16\,ms, and SSH was ready after 1812.59\,ms. Hibernating a VM with 512\,MB of memory took 977.53\,ms. After that, the VM used no memory on the server. Its main disk took 1519.45\,MB on the server, although its size was 3\,GB.
 
-A wake request to the VM manager took only 7.41\,ms. From a new connection to a hibernated VM until SSH was ready took 278.55\,ms, which is 9.6 times faster than a cold start. Most of this time is not the restore itself. It is the 40\,ms steps between connection tries, the time for the network and SSH service inside the VM to answer, and the SSH login itself. Pings between two linked VMs took 0.314\,ms on average. Waking a VM through the packet watcher took 5215.81\,ms. This time includes the 500\,ms check interval of the watcher, the wake-up, and the timeouts of the ping test.
+A wake request to the VM manager took only 7.36\,ms. From a new connection to a hibernated VM, the Ghost Proxy reached the guest SSH banner in 128.14\,ms and completed full SSH readiness in 285.94\,ms, which is 6.3 times faster than a cold start. Most of this time is not the restore itself. It is the 40\,ms steps between connection tries, the time for the network and SSH service inside the VM to answer, and the SSH login itself. Pings between two linked VMs took 0.363\,ms on average. Waking a VM through the packet watcher took 204.0\,ms from the first packet to the first reply.
 
 \begin{table}[!t]
   \footnotesize
@@ -278,15 +278,16 @@ A wake request to the VM manager took only 7.41\,ms. From a new connection to a 
   \begin{tabularx}{\columnwidth}{|>{\raggedright\arraybackslash}p{0.36\columnwidth}|>{\raggedright\arraybackslash}p{0.2\columnwidth}|Y|}
     \hline
     \textbf{Measurement} & \textbf{Result} & \textbf{Meaning} \\ \hline
-    Cold start: VM started & 1500.06\,ms & Until Firecracker starts the VM \\ \hline
-    Cold start: SSH ready & 2677.95\,ms & Until the VM accepts SSH logins \\ \hline
-    Hibernate & 1135.41\,ms & Save the full snapshot and stop the VM \\ \hline
-    Wake through the API & 7.41\,ms & Load the snapshot and resume \\ \hline
-    Wake on traffic: SSH ready & 278.55\,ms & 9.6 times faster than a cold start \\ \hline
+    Cold start: VM started & 682.16\,ms & Until Firecracker starts the VM \\ \hline
+    Cold start: SSH ready & 1812.59\,ms & Until the VM accepts SSH logins \\ \hline
+    Hibernate & 977.53\,ms & Save the full snapshot and stop the VM \\ \hline
+    Wake through the API & 7.36\,ms & Load the snapshot and resume \\ \hline
+    Wake on traffic: banner & 128.14\,ms & First SSH banner (no handshake) \\ \hline
+    Wake on traffic: SSH ready & 285.94\,ms & 6.3 times faster than a cold start \\ \hline
     Memory use, running $\rightarrow$ hibernated & 512\,MB $\rightarrow$ 0\,MB & All memory of the VM is freed \\ \hline
     Disk space used by main disk & 1519.45\,MB & For a 3\,GB disk \\ \hline
-    Ping between linked VMs & 0.314\,ms & Average round trip \\ \hline
-    Wake through packet watcher & 5215.81\,ms & Linked VM sends traffic to a hibernated VM \\ \hline
+    Ping between linked VMs & 0.363\,ms & Average round trip \\ \hline
+    Wake through packet watcher & 204.0\,ms & First reply after linked VM sends traffic \\ \hline
   \end{tabularx}
 \end{table}
 
@@ -300,7 +301,7 @@ A wake request to the VM manager took only 7.41\,ms. From a new connection to a 
 \subsection{Ghost Proxy Under Load}
 Table~\ref{tab:eval_proxy} and Fig.~\ref{fig:eval_proxy} show the Ghost Proxy with the faster web server inside the VM. Up to 500 concurrent connections, no request failed. The proxy reached its highest rate, 10263.0 requests per second, at 50 connections (with 5.08\,ms 99th-percentile delay) and still served 7224.7 requests per second at 250 connections (33.78\,ms 99th percentile). At 500 connections the rate fell to 903.5 requests per second and the 99th-percentile delay rose to 1030.42\,ms, although no request failed. Because the waiting line for new connections holds 512 entries, bursts of 1000 simultaneous connections overflowed this queue, and 788 of 2000 requests succeeded.
 
-The simple Python web server gave a different picture. It handled 1737.0 requests per second with one connection and 390.6 with ten. At 100 and 250 connections, it fell to 36.7 and 29.4 requests per second, and 8.0\% and 26.0\% of requests failed. The faster server did not show this drop at the same levels. So, in this test, the limit was the web server inside the VM, not the proxy.
+The simple Python web server gave a different picture. It handled 1420.0 requests per second with one connection and 393.0 with ten. At 100 and 250 connections, it fell to 37.3 and 25.5 requests per second, and 6.5\% and 36.0\% of requests failed. The faster server did not show this drop at the same levels. So, in this test, the limit was the web server inside the VM, not the proxy.
 
 \begin{table}[!t]
   \footnotesize
@@ -367,7 +368,7 @@ The hibernation and wake-on-traffic design of CryoSpawn relates to research on r
 \section{Conclusion}
 \label{sec:conclusion}
 
-We presented \textbf{CryoSpawn}, a lightweight manager for AWS Firecracker MicroVMs on a single server. A C++ service runs the VMs, and two Python web apps serve users and administrators. All three share one SQLite database. CryoSpawn gives each VM its own network and blocks traffic between VMs by default. It hibernates idle VMs, which frees all of their memory, and its Ghost Proxies wake them again when traffic arrives. In our tests, a hibernated VM was ready for SSH 278.55\,ms after a connection arrived, 9.6 times faster than a cold start. The source code, documentation, interactive flow map, and benchmark scripts are available at \url{https://github.com/NirjharDebnath/CryoSpawn}.
+We presented \textbf{CryoSpawn}, a lightweight manager for AWS Firecracker MicroVMs on a single server. A C++ service runs the VMs, and two Python web apps serve users and administrators. All three share one SQLite database. CryoSpawn gives each VM its own network and blocks traffic between VMs by default. It hibernates idle VMs, which frees all of their memory, and its Ghost Proxies wake them again when traffic arrives. In our tests, a hibernated VM was ready for SSH 285.94\,ms after a connection arrived, 6.3 times faster than a cold start. The source code, documentation, interactive flow map, and benchmark scripts are available at \url{https://github.com/NirjharDebnath/CryoSpawn}.
 
 \bibliographystyle{IEEEtran}
 \bibliography{references}

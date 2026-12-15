@@ -13,11 +13,11 @@ from style import (COLUMN_WIDTH, CORE, FAIL, FROZEN, GRID, INK, MUTED, RUN, TEXT
 
 # benchmarks/RESULTS.md, section 1 (milliseconds)
 LIFECYCLE = [
-    ("Cold start:\nVM started", 1500.06, RUN),
-    ("Cold start:\nSSH ready", 2677.95, RUN),
-    ("Hibernate", 1135.41, FROZEN),
-    ("Wake through\nthe API", 7.41, WAKE),
-    ("Wake on traffic:\nSSH ready", 278.55, WAKE),
+    ("Cold start:\nVM started", 682.16, RUN),
+    ("Cold start:\nSSH ready", 1812.59, RUN),
+    ("Hibernate", 977.53, FROZEN),
+    ("Wake through\nthe API", 7.36, WAKE),
+    ("Wake on traffic:\nSSH ready", 285.94, WAKE),
 ]
 
 # benchmarks/RESULTS_async.md: concurrency, succeeded, requests, req/s, p99 ms
@@ -61,8 +61,8 @@ def lifecycle_figure():
         ax.text(bar.get_width() + 30, bar.get_y() + bar.get_height() / 2,
                 f"{v:,.0f} ms" if v >= 10 else f"{v:.2f} ms", va="center", ha="left",
                 fontsize=6.5, color=INK)
-    ax.set_xlim(0, 3150)
-    ax.set_xticks([0, 500, 1000, 1500, 2000, 2500, 3000])
+    ax.set_xlim(0, 2250)
+    ax.set_xticks([0, 500, 1000, 1500, 2000])
     ax.set_xlabel("Time (ms)", color=INK)
     ax.grid(axis="x", color=GRID, lw=0.6)
     ax.tick_params(axis="y", length=0)

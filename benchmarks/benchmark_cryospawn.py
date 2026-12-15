@@ -314,11 +314,16 @@ def main():
         for line in ping_res.stdout.splitlines():
             if "rtt min/avg/max" in line or "round-trip min/avg/max" in line:
                 rtt_avg = float(line.split("=")[1].strip().split("/")[1])
-        # Wake-on-packet test
+        # Wake-on-packet test: measure time from first ICMP packet to first reply inside VM1
         requests.post(f"{base_url}/vms/{uuid2}/hibernate", headers=headers, timeout=120).raise_for_status()
-        twop0 = time.perf_counter()
-        wop_res = ssh_exec(uds_22, key_path, f"ping -c 5 -W 1 {ip2}", timeout=10)
-        wop_ms = round((time.perf_counter() - twop0) * 1000.0, 2) if wop_res.returncode == 0 else -1.0
+        wop_cmd = (
+            f"t0=$(date +%s%3N); "
+            f"if ping -i 0.1 -w 10 {ip2} | grep -m 1 -q 'bytes from'; then "
+            f"t1=$(date +%s%3N); echo $((t1 - t0)); "
+            f"else exit 1; fi"
+        )
+        wop_res = ssh_exec(uds_22, key_path, wop_cmd, timeout=15)
+        wop_ms = float(wop_res.stdout.strip()) if wop_res.returncode == 0 and wop_res.stdout.strip().isdigit() else -1.0
         results["inter_vm"] = {"ping_avg_rtt_ms": round(rtt_avg, 3), "wake_on_packet_ping_ms": wop_ms}
         print(f"[+] Inter-VM: {results['inter_vm']}")
 

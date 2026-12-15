@@ -1861,6 +1861,7 @@ function openConsole(uuid, name, session = 'main') {
 
     const term = new Terminal({
         cursorBlink: true,
+        scrollback: 5000,
         fontSize: 13,
         fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
         theme: getCryoTerminalTheme()

@@ -136,7 +136,10 @@ def spawn_ssh_pty(uds_path: str, key_path: str = "", rows: int = 24, cols: int =
     safe_session = sanitize_tmux_session(session_name)
     remote_cmd = (
         f"if command -v tmux >/dev/null 2>&1; then "
-        f"exec tmux new-session -A -s {safe_session}; "
+        f"tmux new-session -d -s {safe_session} 2>/dev/null || true; "
+        f"tmux set-option -t {safe_session} mouse on 2>/dev/null || true; "
+        f"tmux set-option -t {safe_session} history-limit 5000 2>/dev/null || true; "
+        f"exec tmux attach-session -t {safe_session}; "
         f"else exec ${{SHELL:-/bin/bash}} -l; fi"
     )
 

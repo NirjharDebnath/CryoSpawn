@@ -87,7 +87,7 @@ def main():
     # Measured wake time, as a bracket on the right edge
     x = LANES["vm"] + LANE_W / 2 + 0.06
     ax.plot([x - 0.05, x, x, x - 0.05], [y[0], y[0], y[3], y[3]], color=WAKE, lw=0.9)
-    label(ax, x + 0.05, (y[0] + y[3]) / 2, "278.55 ms\nto SSH\nready", size=6.3, color=WAKE,
+    label(ax, x + 0.05, (y[0] + y[3]) / 2, "285.94 ms\nto SSH\nready", size=6.3, color=WAKE,
           ha="left", fontweight="bold", bg=False)
 
     save(fig, "fig_sequence", W)
