@@ -25,15 +25,41 @@ struct ServerContext : public std::enable_shared_from_this<ServerContext> {
     ServerContext(VMManager& mgr, std::string k_path, std::string r_path)
         : manager(mgr), kernel_path(std::move(k_path)), rootfs_path(std::move(r_path)) {}
 
-    bool wake_fn(int vid) {
-        return manager.start_or_resume_vm(vid, kernel_path, rootfs_path);
+    void invalidate_status_cache(int vid) {
+        std::lock_guard<std::mutex> lk(status_cache_mtx);
+        status_cache.erase(vid);
     }
 
+    bool wake_fn(int vid) {
+        bool ok = manager.start_or_resume_vm(vid, kernel_path, rootfs_path);
+        invalidate_status_cache(vid);
+        return ok;
+    }
+
+    std::mutex status_cache_mtx;
+    std::unordered_map<int, std::pair<bool, int64_t>> status_cache;
+
     bool status_fn(int vid) {
-        for (const auto& v : manager.list_vms(1, true)) {
-            if (v.id == vid && (v.status == "hibernated" || v.status == "stopped")) return true;
+        int64_t now_ms = now_steady_ms();
+        {
+            std::lock_guard<std::mutex> lk(status_cache_mtx);
+            auto it = status_cache.find(vid);
+            if (it != status_cache.end() && (now_ms - it->second.second) < 100) {
+                return it->second.first;
+            }
         }
-        return false;
+        bool needs_wake = false;
+        for (const auto& v : manager.list_vms(1, true)) {
+            if (v.id == vid && (v.status == "hibernated" || v.status == "stopped")) {
+                needs_wake = true;
+                break;
+            }
+        }
+        {
+            std::lock_guard<std::mutex> lk(status_cache_mtx);
+            status_cache[vid] = {needs_wake, now_ms};
+        }
+        return needs_wake;
     }
 
     // Starts or stops UDS/TCP Ghost Proxies for `vm` based on its ssh_exposed, http_exposed, https_exposed flags.
@@ -450,6 +476,7 @@ inline void register_routes(httplib::Server& svr, VMManager& manager, const std:
         }
 
         if (ctx->manager.hibernate_vm(id)) {
+            ctx->invalidate_status_cache(id);
             res.set_content(R"({"status": "hibernated"})", "application/json");
         } else {
             res.status = 500;
@@ -552,6 +579,7 @@ inline void register_routes(httplib::Server& svr, VMManager& manager, const std:
         }
 
         if (ctx->manager.start_or_resume_vm(id, ctx->kernel_path, ctx->rootfs_path)) {
+            ctx->invalidate_status_cache(id);
             res.set_content(R"({"status": "running"})", "application/json");
         } else {
             res.status = 500;

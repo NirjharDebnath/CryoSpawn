@@ -22,13 +22,13 @@ LIFECYCLE = [
 
 # benchmarks/RESULTS_async.md: concurrency, succeeded, requests, req/s, p99 ms
 PROXY = [
-    (1, 400, 400, 2272.2, 0.60),
-    (10, 400, 400, 7975.5, 1.71),
-    (50, 400, 400, 10263.0, 5.08),
-    (100, 400, 400, 8523.3, 12.84),
-    (250, 500, 500, 7224.7, 33.78),
-    (500, 1000, 1000, 903.5, 1030.42),
-    (1000, 788, 2000, 77.6, 108.85),
+    (1, 400, 400, 2531.4, 0.50),
+    (10, 400, 400, 8373.5, 1.51),
+    (50, 400, 400, 9011.8, 6.42),
+    (100, 400, 400, 8958.2, 11.81),
+    (250, 500, 500, 9342.3, 20.93),
+    (500, 1000, 1000, 8482.5, 49.41),
+    (1000, 693, 2000, 68.2, 111.64),
 ]
 
 
@@ -83,12 +83,12 @@ def proxy_figure():
     ax.plot(conc, rps, color=CORE, lw=2.0, zorder=2)
     ax.scatter(conc, rps, s=30, zorder=3, color=[CORE if k else FAIL for k in ok],
                edgecolor="white", linewidth=1.0)
-    ax.annotate("peak 10,263", (2, 10263), xytext=(0, 5), textcoords="offset points",
+    ax.annotate("peak 9,342", (4, 9342.3), xytext=(0, 5), textcoords="offset points",
                 fontsize=6.3, color=INK, ha="center", va="bottom")
-    ax.annotate("788 of 2,000\nsucceeded", (6, 77.6), xytext=(4, 32),
+    ax.annotate("693 of 2,000\nsucceeded", (6, 68.2), xytext=(4, 32),
                 textcoords="offset points", fontsize=6.3, color=FAIL, ha="right",
                 va="bottom")
-    ax.set_ylim(0, 11800)
+    ax.set_ylim(0, 11000)
     ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v / 1000:g}k" if v else "0"))
     ax.set_ylabel("Requests per second", color=INK)
     concurrency_axis(ax)
@@ -102,10 +102,10 @@ def proxy_figure():
     ax.plot(conc, p99, color=CORE, lw=2.0, zorder=2)
     ax.scatter(conc, p99, s=30, zorder=3, color=[CORE if k else FAIL for k in ok],
                edgecolor="white", linewidth=1.0)
-    ax.annotate("1,030 ms", (5, 1030.42), xytext=(-6, 0), textcoords="offset points",
+    ax.annotate("49.4 ms", (5, 49.41), xytext=(-6, 0), textcoords="offset points",
                 fontsize=6.3, color=INK, ha="right", va="center")
     ax.set_yscale("log")
-    ax.set_ylim(0.3, 3000)
+    ax.set_ylim(0.3, 300)
     ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}"))
     ax.set_ylabel("99th percentile delay (ms)", color=INK)
     concurrency_axis(ax)

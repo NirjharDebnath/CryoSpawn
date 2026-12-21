@@ -73,9 +73,9 @@ async def async_uds_http_get(uds_path, sem, timeout=10.0):
             await writer.drain()
             resp = await asyncio.wait_for(reader.read(4096), timeout=timeout)
             ok = b"200 OK" in resp
-            return ok, (time.perf_counter() - t0) * 1000.0
-        except Exception:
-            return False, 0.0
+            return ok, (time.perf_counter() - t0) * 1000.0, ("" if ok else "non_200")
+        except Exception as e:
+            return False, 0.0, type(e).__name__
         finally:
             if writer is not None:
                 writer.close()
@@ -92,12 +92,18 @@ async def run_tier(uds_path, conc, total_requests, timeout=10.0):
     outcomes = await asyncio.gather(*tasks)
     elapsed = max(0.001, time.perf_counter() - t_start)
 
-    latencies = [lat for ok, lat in outcomes if ok]
+    latencies = [lat for ok, lat, _ in outcomes if ok]
+    error_types = {}
+    for ok, _, err_name in outcomes:
+        if not ok:
+            key = err_name or "unknown"
+            error_types[key] = error_types.get(key, 0) + 1
     errors = len(outcomes) - len(latencies)
     return {
         "requests": total_requests,
         "succeeded": len(latencies),
         "errors": errors,
+        "error_types": error_types,
         "rps": round(len(latencies) / elapsed, 1),
         "p50_ms": round(pct(latencies, 50), 2),
         "p95_ms": round(pct(latencies, 95), 2),

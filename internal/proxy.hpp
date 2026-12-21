@@ -149,6 +149,8 @@ struct ConnState {
     bool vm_wr_open = true;
     bool client_in_epoll = false;
     bool vm_in_epoll = false;
+    uint32_t client_ev_mask = 0;
+    uint32_t vm_ev_mask = 0;
     bool client_want_out = false;
     bool vm_want_out = false;
     bool client_want_in = true;
@@ -448,6 +450,10 @@ private:
             int client_fd = accept4(listen_fd, nullptr, nullptr, SOCK_NONBLOCK | SOCK_CLOEXEC);
             if (client_fd < 0) {
                 if (errno == EINTR) continue;
+                if (errno == EMFILE || errno == ENFILE) {
+                    // Avoid level-triggered epoll busy-loop when the FD table is full.
+                    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+                }
                 break;
             }
             if (active_proxy_connections.load(std::memory_order_relaxed) >= MAX_PROXY_CONNECTIONS) {
@@ -507,34 +513,68 @@ private:
     void arm_relay_events(EpollWorker* w, const std::shared_ptr<ConnState>& conn) {
         if (conn->client_rd_open || conn->client_wr_open) {
             uint32_t ev_mask = EPOLLERR | EPOLLHUP;
+            bool has_interest = false;
             if (conn->client_rd_open) {
                 ev_mask |= EPOLLRDHUP;
-                if (conn->client_want_in) ev_mask |= EPOLLIN;
+                if (conn->client_want_in) {
+                    ev_mask |= EPOLLIN;
+                    has_interest = true;
+                }
             }
-            if (conn->client_wr_open && conn->client_want_out) ev_mask |= EPOLLOUT;
-            epoll_event ev{};
-            ev.events = ev_mask;
-            ev.data.u64 = pack_ep_tag(EP_KIND_CLIENT, conn->client_fd);
-            int op = conn->client_in_epoll ? EPOLL_CTL_MOD : EPOLL_CTL_ADD;
-            if (epoll_ctl(w->epfd, op, conn->client_fd, &ev) == 0) {
-                conn->client_in_epoll = true;
-                w->fd_map[conn->client_fd] = conn;
+            if (conn->client_wr_open && conn->client_want_out) {
+                ev_mask |= EPOLLOUT;
+                has_interest = true;
+            }
+            if (has_interest) {
+                if (!conn->client_in_epoll || conn->client_ev_mask != ev_mask) {
+                    epoll_event ev{};
+                    ev.events = ev_mask;
+                    ev.data.u64 = pack_ep_tag(EP_KIND_CLIENT, conn->client_fd);
+                    int op = conn->client_in_epoll ? EPOLL_CTL_MOD : EPOLL_CTL_ADD;
+                    if (epoll_ctl(w->epfd, op, conn->client_fd, &ev) == 0) {
+                        conn->client_in_epoll = true;
+                        conn->client_ev_mask = ev_mask;
+                        w->fd_map[conn->client_fd] = conn;
+                    }
+                }
+            } else if (conn->client_in_epoll) {
+                epoll_ctl(w->epfd, EPOLL_CTL_DEL, conn->client_fd, nullptr);
+                conn->client_in_epoll = false;
+                conn->client_ev_mask = 0;
+                w->fd_map.erase(conn->client_fd);
             }
         }
         if (conn->vm_rd_open || conn->vm_wr_open) {
             uint32_t ev_mask = EPOLLERR | EPOLLHUP;
+            bool has_interest = false;
             if (conn->vm_rd_open) {
                 ev_mask |= EPOLLRDHUP;
-                if (conn->vm_want_in) ev_mask |= EPOLLIN;
+                if (conn->vm_want_in) {
+                    ev_mask |= EPOLLIN;
+                    has_interest = true;
+                }
             }
-            if (conn->vm_wr_open && conn->vm_want_out) ev_mask |= EPOLLOUT;
-            epoll_event ev{};
-            ev.events = ev_mask;
-            ev.data.u64 = pack_ep_tag(EP_KIND_VM, conn->vm_fd);
-            int op = conn->vm_in_epoll ? EPOLL_CTL_MOD : EPOLL_CTL_ADD;
-            if (epoll_ctl(w->epfd, op, conn->vm_fd, &ev) == 0) {
-                conn->vm_in_epoll = true;
-                w->fd_map[conn->vm_fd] = conn;
+            if (conn->vm_wr_open && conn->vm_want_out) {
+                ev_mask |= EPOLLOUT;
+                has_interest = true;
+            }
+            if (has_interest) {
+                if (!conn->vm_in_epoll || conn->vm_ev_mask != ev_mask) {
+                    epoll_event ev{};
+                    ev.events = ev_mask;
+                    ev.data.u64 = pack_ep_tag(EP_KIND_VM, conn->vm_fd);
+                    int op = conn->vm_in_epoll ? EPOLL_CTL_MOD : EPOLL_CTL_ADD;
+                    if (epoll_ctl(w->epfd, op, conn->vm_fd, &ev) == 0) {
+                        conn->vm_in_epoll = true;
+                        conn->vm_ev_mask = ev_mask;
+                        w->fd_map[conn->vm_fd] = conn;
+                    }
+                }
+            } else if (conn->vm_in_epoll) {
+                epoll_ctl(w->epfd, EPOLL_CTL_DEL, conn->vm_fd, nullptr);
+                conn->vm_in_epoll = false;
+                conn->vm_ev_mask = 0;
+                w->fd_map.erase(conn->vm_fd);
             }
         }
     }
@@ -543,10 +583,12 @@ private:
         if (conn->client_in_epoll && conn->client_fd >= 0) {
             epoll_ctl(w->epfd, EPOLL_CTL_DEL, conn->client_fd, nullptr);
             conn->client_in_epoll = false;
+            conn->client_ev_mask = 0;
         }
         if (conn->vm_in_epoll && conn->vm_fd >= 0) {
             epoll_ctl(w->epfd, EPOLL_CTL_DEL, conn->vm_fd, nullptr);
             conn->vm_in_epoll = false;
+            conn->vm_ev_mask = 0;
         }
         if (conn->client_fd >= 0) w->fd_map.erase(conn->client_fd);
         if (conn->vm_fd >= 0) w->fd_map.erase(conn->vm_fd);
@@ -677,14 +719,31 @@ private:
             conn->last_activity_ms = now_ms;
         }
 
+        // Prevent level-triggered EPOLLHUP busy-loops once a peer has fully hung up.
+        if (events & EPOLLHUP) {
+            if (is_client) {
+                conn->client_rd_open = false;
+                conn->client_wr_open = false;
+                conn->client_want_in = false;
+                conn->client_want_out = false;
+            } else {
+                conn->vm_rd_open = false;
+                conn->vm_wr_open = false;
+                conn->vm_want_in = false;
+                conn->vm_want_out = false;
+            }
+        }
+
         if (!conn->client_rd_open && !conn->client_wr_open && conn->client_in_epoll) {
             epoll_ctl(w->epfd, EPOLL_CTL_DEL, conn->client_fd, nullptr);
             conn->client_in_epoll = false;
+            conn->client_ev_mask = 0;
             w->fd_map.erase(conn->client_fd);
         }
         if (!conn->vm_rd_open && !conn->vm_wr_open && conn->vm_in_epoll) {
             epoll_ctl(w->epfd, EPOLL_CTL_DEL, conn->vm_fd, nullptr);
             conn->vm_in_epoll = false;
+            conn->vm_ev_mask = 0;
             w->fd_map.erase(conn->vm_fd);
         }
 
@@ -801,7 +860,7 @@ inline void stop_all_ghost_proxies_for_vm(const std::string& hex, int slot_id = 
 
 // Spawns a Unix Domain Socket Ghost Proxy (backed by epoll + EPOLLEXCLUSIVE + single-flight wake)
 inline void run_ghost_proxy(const std::string& uds_path, std::string vm_ip, int vm_port, int vm_id, WakeCallback wake_fn, StatusCallback status_fn, int slot_id = -1) {
-    int server_fd = socket(AF_UNIX, SOCK_STREAM, 0);
+    int server_fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
     if (server_fd < 0) {
         std::cerr << "[-] Ghost Proxy failed to create Unix socket: " << uds_path << "\n";
         return;
@@ -828,7 +887,7 @@ inline void run_ghost_proxy(const std::string& uds_path, std::string vm_ip, int 
         symlink(uds_path.c_str(), legacy_sock.c_str());
     }
 
-    listen(server_fd, 512);
+    listen(server_fd, SOMAXCONN);
 
     auto ctx = std::make_shared<detail::ListenerCtx>();
     ctx->server_fd = server_fd;
@@ -852,7 +911,7 @@ inline void run_ghost_proxy(const std::string& uds_path, std::string vm_ip, int 
 
 // Spawns a native TCP Host Port Ghost Proxy (backed by epoll + EPOLLEXCLUSIVE + single-flight wake)
 inline void run_ghost_proxy_tcp(int host_port, std::string vm_ip, int vm_port, int vm_id, WakeCallback wake_fn, StatusCallback status_fn) {
-    int server_fd = socket(AF_INET, SOCK_STREAM, 0);
+    int server_fd = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
     if (server_fd < 0) {
         std::cerr << "[-] Ghost Proxy failed to create TCP socket for port " << host_port << "\n";
         return;
@@ -873,7 +932,7 @@ inline void run_ghost_proxy_tcp(int host_port, std::string vm_ip, int vm_port, i
         return;
     }
 
-    listen(server_fd, 512);
+    listen(server_fd, SOMAXCONN);
     std::string key = "tcp:" + std::to_string(host_port);
 
     auto ctx = std::make_shared<detail::ListenerCtx>();

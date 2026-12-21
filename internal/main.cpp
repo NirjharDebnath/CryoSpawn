@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <thread>
 #include <csignal>
+#include <sys/resource.h>
 #include "server.hpp"
 
 static httplib::Server* global_svr = nullptr;
@@ -23,6 +24,22 @@ int main(int argc, char* argv[]) {
     signal(SIGPIPE, SIG_IGN);
     signal(SIGINT, signal_handler);
     signal(SIGTERM, signal_handler);
+
+    // Raise open file descriptor limit flexibly per host (override with CRYOSPAWN_MAX_NOFILE; 0 leaves host default).
+    struct rlimit rl{};
+    if (getrlimit(RLIMIT_NOFILE, &rl) == 0) {
+        rlim_t target = 65536;
+        if (const char* env_nofile = std::getenv("CRYOSPAWN_MAX_NOFILE")) {
+            try {
+                long long parsed = std::stoll(env_nofile);
+                target = (parsed <= 0) ? 0 : static_cast<rlim_t>(parsed);
+            } catch (...) {}
+        }
+        if (target > 0 && rl.rlim_cur < target && rl.rlim_cur < rl.rlim_max) {
+            rl.rlim_cur = (rl.rlim_max < target) ? rl.rlim_max : target;
+            setrlimit(RLIMIT_NOFILE, &rl);
+        }
+    }
 
     std::string KERNEL_PATH = config::get_kernel_path();
     std::string ROOTFS_PATH = config::get_rootfs_path();
