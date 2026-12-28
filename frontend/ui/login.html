@@ -33,7 +33,7 @@
     </div>
 
     <div class="fixed top-4 left-4 z-20">
-        <a href="/" class="alpine-btn-ghost px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 shadow-sm">
+        <a href="/home" class="alpine-btn-ghost px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 shadow-sm">
             <span>&larr;</span><span>Home</span>
         </a>
     </div>
@@ -67,6 +67,7 @@
                 <label for="password" class="block text-xs font-semibold text-[#1e3a52] mb-1.5">Password</label>
                 <input type="password" id="password" required minlength="6" autocomplete="current-password" class="alpine-input w-full rounded-lg px-3.5 py-2.5 text-sm">
             </div>
+            <div id="turnstile-container" class="flex justify-center hidden"></div>
             <button type="submit" id="submit-btn" class="alpine-btn-primary w-full font-semibold py-2.5 px-4 rounded-lg text-sm">
                 Sign In
             </button>
@@ -91,6 +92,48 @@
         applyLoginTheme(document.documentElement.classList.contains('moonlight'));
 
         let isRegister = false;
+        let turnstileEnabled = false;
+        let turnstileSiteKey = null;
+        let turnstileWidgetId = null;
+
+        function resetTurnstile() {
+            if (turnstileEnabled && turnstileWidgetId !== null && window.turnstile) {
+                try { window.turnstile.reset(turnstileWidgetId); } catch (_) {}
+            }
+        }
+
+        function renderTurnstileWidget() {
+            const container = document.getElementById('turnstile-container');
+            if (!container || !turnstileSiteKey || !window.turnstile) return;
+            container.classList.remove('hidden');
+            if (turnstileWidgetId !== null) {
+                try { window.turnstile.remove(turnstileWidgetId); } catch (_) {}
+                turnstileWidgetId = null;
+            }
+            const theme = document.documentElement.classList.contains('moonlight') ? 'dark' : 'light';
+            turnstileWidgetId = window.turnstile.render(container, {
+                sitekey: turnstileSiteKey,
+                theme: theme
+            });
+        }
+
+        (async function initAuthConfig() {
+            try {
+                const res = await fetch('/api/auth/config');
+                if (!res.ok) return;
+                const cfg = await res.json();
+                if (!cfg.turnstile_site_key) return;
+                turnstileEnabled = true;
+                turnstileSiteKey = cfg.turnstile_site_key;
+                const s = document.createElement('script');
+                s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+                s.async = true;
+                s.defer = true;
+                s.onload = renderTurnstileWidget;
+                document.head.appendChild(s);
+            } catch (_) {}
+        })();
+
         const tabLogin = document.getElementById('tab-login');
         const tabRegister = document.getElementById('tab-register');
         const submitBtn = document.getElementById('submit-btn');
@@ -102,6 +145,7 @@
             tabRegister.className = "cryo-tab-inactive flex-1 pb-2.5 text-sm font-medium transition-colors";
             submitBtn.textContent = "Sign In";
             msg.classList.add('hidden');
+            resetTurnstile();
         });
 
         tabRegister.addEventListener('click', () => {
@@ -110,6 +154,7 @@
             tabLogin.className = "cryo-tab-inactive flex-1 pb-2.5 text-sm font-medium transition-colors";
             submitBtn.textContent = "Create Account";
             msg.classList.add('hidden');
+            resetTurnstile();
         });
 
         document.getElementById('auth-form').addEventListener('submit', async (e) => {
@@ -117,12 +162,26 @@
             const u = document.getElementById('username').value.trim();
             const p = document.getElementById('password').value;
             const endpoint = isRegister ? '/api/auth/register' : '/api/auth/login';
+            const payload = {username: u, password: p};
+
+            if (turnstileEnabled) {
+                const token = (window.turnstile && turnstileWidgetId !== null)
+                    ? window.turnstile.getResponse(turnstileWidgetId)
+                    : '';
+                if (!token) {
+                    msg.textContent = 'Please complete the verification checkbox.';
+                    msg.className = "text-rose-600 text-sm mt-2 text-center font-medium";
+                    msg.classList.remove('hidden');
+                    return;
+                }
+                payload.cf_turnstile_response = token;
+            }
 
             try {
                 const res = await fetch(endpoint, {
                     method: 'POST',
                     headers: {'Content-Type': 'application/json'},
-                    body: JSON.stringify({username: u, password: p})
+                    body: JSON.stringify(payload)
                 });
                 const data = await res.json().catch(() => ({}));
                 if (res.ok) {
@@ -131,11 +190,13 @@
                     msg.textContent = data.error || (isRegister ? 'Registration failed' : 'Login failed');
                     msg.className = "text-rose-600 text-sm mt-2 text-center font-medium";
                     msg.classList.remove('hidden');
+                    resetTurnstile();
                 }
             } catch (err) {
                 msg.textContent = 'Network error: ' + err.message;
                 msg.className = "text-rose-600 text-sm mt-2 text-center font-medium";
                 msg.classList.remove('hidden');
+                resetTurnstile();
             }
         });
     </script>

@@ -140,7 +140,7 @@ def _validate_active_user_session():
     """Verify signed session cookies still belong to an existing user in SQLite."""
     if 'user_id' not in session:
         return None
-    if request.path in ('/app.js', '/style.css', '/tailwind.css', '/favicon.svg', '/login', '/api/auth/login', '/api/auth/register'):
+    if request.path in ('/app.js', '/style.css', '/tailwind.css', '/favicon.svg', '/login', '/api/auth/config', '/api/auth/login', '/api/auth/register'):
         return None
     conn = sqlite3.connect(get_db_path(), timeout=10)
     try:
@@ -170,11 +170,57 @@ def _prevent_auth_page_caching(response):
 
 
 # --- AUTH ROUTES ---
+def _get_turnstile_config():
+    """Return (site_key, secret_key) if optional Cloudflare Turnstile is configured, else (None, None)."""
+    site_key = os.environ.get('TURNSTILE_SITE_KEY', '').strip()
+    secret_key = os.environ.get('TURNSTILE_SECRET_KEY', '').strip()
+    if site_key and secret_key:
+        return site_key, secret_key
+    return None, None
+
+
+def _verify_turnstile_token(token, remote_ip=None):
+    """Verify a Cloudflare Turnstile token when Turnstile is enabled via .env."""
+    _, secret_key = _get_turnstile_config()
+    if not secret_key:
+        return True, None
+    if not isinstance(token, str) or not token.strip():
+        return False, "Please complete the verification checkbox"
+    payload = {"secret": secret_key, "response": token.strip()}
+    if remote_ip:
+        payload["remoteip"] = remote_ip
+    try:
+        resp = requests.post(
+            "https://challenges.cloudflare.com/turnstile/v0/siteverify",
+            data=payload,
+            timeout=5,
+        )
+        result = resp.json()
+        if result.get("success"):
+            return True, None
+        return False, "Verification failed. Please try again."
+    except Exception:
+        return False, "Verification service unavailable. Please try again."
+
+
+@app.route('/api/auth/config', methods=['GET'])
+def auth_config():
+    """Return public authentication widget configuration (never exposes secrets)."""
+    site_key, _ = _get_turnstile_config()
+    return jsonify({"turnstile_site_key": site_key})
+
+
 @app.route('/api/auth/login', methods=['POST'])
 def login():
     """Authenticate a tenant user via username/password and store user_id/role in the session."""
     raw_data = request.get_json(silent=True)
     data = raw_data if isinstance(raw_data, dict) else {}
+    ok, err = _verify_turnstile_token(
+        data.get('cf_turnstile_response') or data.get('cf-turnstile-response'),
+        request.headers.get('CF-Connecting-IP') or request.remote_addr,
+    )
+    if not ok:
+        return jsonify({"error": err}), 403
     username = data.get('username')
     password = data.get('password')
     if not isinstance(username, str) or not isinstance(password, str):
@@ -199,6 +245,12 @@ def register():
     """Create a new tenant user account and immediately sign them in."""
     raw_data = request.get_json(silent=True)
     data = raw_data if isinstance(raw_data, dict) else {}
+    ok, err = _verify_turnstile_token(
+        data.get('cf_turnstile_response') or data.get('cf-turnstile-response'),
+        request.headers.get('CF-Connecting-IP') or request.remote_addr,
+    )
+    if not ok:
+        return jsonify({"error": err}), 403
     username = data.get('username', '').strip() if isinstance(data.get('username'), str) else ''
     password = data.get('password', '') if isinstance(data.get('password'), str) else ''
     if not username or not password:
